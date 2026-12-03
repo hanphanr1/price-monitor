@@ -31,7 +31,7 @@ def pct(value: object) -> str:
 def change_class(value: object) -> str:
     if value is None or value == "":
         return "flat"
-    number = float(value)  # type: ignore[arg-type]
+    number = round_change_pct(str(value))
     return "down" if number < 0 else "up" if number > 0 else "flat"
 
 

@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from price_monitor.alerts import should_alert
-from price_monitor.changes import compute_change
+from price_monitor.changes import compute_change, round_change_pct
 from price_monitor.models import PriceChange, ProductSnapshot, RunSummary, ensure_utc
 
 SCHEMA = """
@@ -250,7 +250,7 @@ class Database:
                     str(snapshot.price),
                     str(change.old_price) if change else None,
                     str(change.change_abs) if change else None,
-                    float(change.change_pct) if change else None,
+                    float(round_change_pct(change.change_pct)) if change else None,
                     int(snapshot.in_stock),
                 ),
             ).fetchone()
@@ -293,7 +293,12 @@ class Database:
         assert change is not None  # snapshot prices are positive
         conn.execute(
             "UPDATE price_history SET prev_price=?, change_abs=?, change_pct=? WHERE id=?",
-            (str(price), str(change.change_abs), float(change.change_pct), successor["id"]),
+            (
+                str(price),
+                str(change.change_abs),
+                float(round_change_pct(change.change_pct)),
+                successor["id"],
+            ),
         )
         threshold = (
             alert_threshold_pct if alert_threshold_pct is not None else successor["threshold_pct"]
@@ -376,7 +381,7 @@ class Database:
                 created_at,
                 str(change.old_price),
                 str(change.new_price),
-                float(change.change_pct),
+                float(round_change_pct(change.change_pct)),
                 threshold_pct,
                 delivery["delivered"] if delivery else 0,
             ),

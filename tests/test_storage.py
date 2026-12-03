@@ -194,3 +194,16 @@ def test_recreation_preserves_delivery_from_older_alert_rows(
 
     assert not restored.notification_claimed
     assert db.list_alerts()[0]["notified"] == 1
+
+
+def test_backfill_persists_half_up_percentage_in_history_and_alert(
+    db: Database, make_snapshot: Snap
+) -> None:
+    later = T0 + timedelta(minutes=5)
+    latest = make_snapshot(price="719.00", scraped_at=later)
+    obs = db.record_snapshot(latest, bucket=later, alert_threshold_pct=10)
+
+    db.record_snapshot(make_snapshot(price="800.00"), bucket=T0, alert_threshold_pct=10)
+
+    assert db.price_history(obs.product_id)[-1]["change_pct"] == -10.13
+    assert db.list_alerts()[0]["change_pct"] == -10.13

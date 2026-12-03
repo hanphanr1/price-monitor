@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import source_badge, change_pill, stock %}
+{% block title %}{{ product.title }}{% endblock %}
+{% block content %}
+<nav class="crumbs"><a href="/products">Products</a> / {{ product.external_id }}</nav>
+<header class="page-head">
+  <div>
+    <h1>{{ product.title }}</h1>
+    <p class="sub">{{ source_badge(product.source) }} {% if product.category %}<span class="muted">{{ product.category }}</span>{% endif %}
+      {% if product.rating is not none %}<span class="stars" title="{{ product.rating }}/5">{{ '★' * product.rating }}{{ '☆' * (5 - product.rating) }}</span>{% endif %}
+      · <a href="{{ product.url }}" rel="noopener noreferrer" target="_blank">Open product page ↗</a></p>
+  </div>
+</header>
+
+<section class="kpis">
+  <div class="kpi"><span class="kpi-label">Current price</span><span class="kpi-value">{{ product.last_price|money(product.currency) }}</span><span class="kpi-foot">{{ stock(product.in_stock) }}</span></div>
+  <div class="kpi"><span class="kpi-label">Last change</span><span class="kpi-value small">{{ change_pill(product.change_pct) }}</span><span class="kpi-foot">from {{ product.prev_price|money(product.currency) }}</span></div>
+  <div class="kpi"><span class="kpi-label">Lowest / highest</span><span class="kpi-value small">{{ stats.min|money(product.currency) }} – {{ stats.max|money(product.currency) }}</span><span class="kpi-foot">avg {{ stats.avg|money(product.currency) }}</span></div>
+  <div class="kpi"><span class="kpi-label">Observations</span><span class="kpi-value">{{ product.observations }}</span><span class="kpi-foot">since {{ product.first_seen_at|datetime }}</span></div>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Price history</h2><a href="/api/products/{{ product.id }}/history">JSON →</a></div>
+  <div class="chart-box"><canvas id="price-chart" aria-label="Price history chart" role="img"></canvas></div>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Observations</h2><span class="muted tiny">latest {{ history|length }}</span></div>
+  <table class="table">
+    <thead><tr><th>Bucket</th><th class="num">Price</th><th class="num">Previous</th><th class="num">Change</th><th>Stock</th></tr></thead>
+    <tbody>
+    {% for h in history %}
+      <tr>
+        <td class="muted">{{ h.bucket_start|datetime }}</td>
+        <td class="num strong">{{ h.price|money(product.currency) }}</td>
+        <td class="num muted">{{ h.prev_price|money(product.currency) }}</td>
+        <td class="num">{{ change_pill(h.change_pct) }}</td>
+        <td>{{ stock(h.in_stock) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', path='vendor/chart.umd.min.js') }}"></script>
+<script id="chart-data" type="application/json">{{ chart_json|safe }}</script>
+<script src="{{ url_for('static', path='chart.js') }}"></script>
+{% endblock %}

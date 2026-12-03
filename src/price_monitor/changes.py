@@ -12,7 +12,7 @@ def compute_change(old_price: Decimal | None, new_price: Decimal) -> PriceChange
     """Return the absolute and percentage change from ``old_price`` to ``new_price``.
 
     ``None`` when there is no previous price (first observation) or it is not positive.
-    An unchanged price yields a ``PriceChange`` with zero deltas. Round percentages for display.
+    An unchanged price yields a ``PriceChange`` with zero deltas. Keep precision for alert decisions.
     """
     if old_price is None or old_price <= 0:
         return None
@@ -24,8 +24,9 @@ def compute_change(old_price: Decimal | None, new_price: Decimal) -> PriceChange
 
 
 def round_change_pct(value: Decimal | float | str) -> Decimal:
-    """Round a percentage consistently for notifications, exports, and the dashboard."""
-    return Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    """Round a percentage for storage and display, returning unsigned zero."""
+    rounded = Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return rounded if rounded else rounded.copy_abs()
 
 
 def bucket_start(moment: datetime, minutes: int) -> datetime:
