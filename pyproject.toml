@@ -69,7 +69,7 @@ ignore = ["B008"]
 "tests/**" = ["S101"]
 
 [tool.mypy]
-python_version = "3.12"
+python_version = "3.11"
 strict = false
 ignore_missing_imports = true
 plugins = ["pydantic.mypy"]
