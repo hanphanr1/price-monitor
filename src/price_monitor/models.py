@@ -66,7 +66,7 @@ def has_invalid_url_characters(value: str) -> bool:
     return any(char.isspace() or ord(char) < 32 or char == "\x7f" for char in value)
 
 
-def _validate_http_url(value: str) -> str:
+def validate_http_url(value: str) -> str:
     if has_invalid_url_characters(value):
         raise ValueError("URL contains whitespace or control characters")
     parts = urlsplit(value)
@@ -97,7 +97,7 @@ class ProductSnapshot(BaseModel):
     @field_validator("url")
     @classmethod
     def _validate_url(cls, value: str) -> str:
-        return _validate_http_url(value)
+        return validate_http_url(value)
 
     @field_validator("image_url", mode="before")
     @classmethod
@@ -106,7 +106,7 @@ class ProductSnapshot(BaseModel):
             return None
         if isinstance(value, str):
             try:
-                return _validate_http_url(value)
+                return validate_http_url(value)
             except ValueError:
                 pass
         logger.warning(

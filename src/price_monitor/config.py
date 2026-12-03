@@ -9,6 +9,8 @@ from typing import Literal
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from price_monitor.models import validate_http_url
+
 DEFAULT_USER_AGENT = "PriceMonitorBot/0.1 (+open-source portfolio demo; polite crawler)"
 
 
@@ -94,6 +96,11 @@ class Settings(BaseSettings):
         if isinstance(value, str) and not value.strip():
             return None
         return value
+
+    @field_validator("books_base_url", "demo_shop_url", "demo_shop_public_url")
+    @classmethod
+    def _validate_source_url(cls, value: str | None) -> str | None:
+        return validate_http_url(value) if value is not None else None
 
     @field_validator("books_base_url", "demo_shop_url")
     @classmethod
