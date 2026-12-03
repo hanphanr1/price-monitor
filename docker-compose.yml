@@ -6,6 +6,11 @@
 # Fixed project name so every checkout/worktree manages the same stack.
 name: price-monitor
 
+# `environment` beats `env_file`, so a .env with a relative DATABASE_PATH cannot split the
+# services onto different databases: all of them always use the shared volume.
+x-env: &env
+  DATABASE_PATH: /data/price_monitor.db
+
 x-app: &app
   build: .
   image: price-monitor:latest
@@ -13,6 +18,8 @@ x-app: &app
   env_file:
     - path: .env
       required: false
+  environment:
+    <<: *env
   volumes:
     - price-data:/data
 
@@ -43,7 +50,10 @@ services:
     <<: *app
     command: ["python", "-m", "price_monitor", "schedule"]
     environment:
+      <<: *env  # a service-level `environment` replaces the anchor's, so merge it back in
       DEMO_SHOP_URL: http://demo-shop:8100
+      # Stored product/image links must open in the host browser, not on the Docker network.
+      DEMO_SHOP_PUBLIC_URL: ${DEMO_SHOP_PUBLIC_URL:-http://127.0.0.1:8100}
     depends_on:
       demo-shop:
         condition: service_healthy

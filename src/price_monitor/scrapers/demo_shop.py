@@ -44,6 +44,27 @@ _EXTRACT_JS = """
 """
 
 
+def build_records(
+    raw: list[dict[str, Any]], settings: Settings, scraped_at: datetime
+) -> list[dict[str, Any]]:
+    """Turn extracted cards into records. Links use ``demo_shop_public_url`` when set."""
+    base = (settings.demo_shop_public_url or settings.demo_shop_url).rstrip("/") + "/"
+    return [
+        {
+            "external_id": item["external_id"],
+            "title": item["title"],
+            "url": urljoin(base, item["href"].split("?")[0]) if item.get("href") else "",
+            "price": item["price"],
+            "currency": item["currency"],
+            "in_stock": item["in_stock"],
+            "image_url": urljoin(base, item["image"]) if item.get("image") else None,
+            "category": (item.get("category") or "").strip() or None,
+            "scraped_at": scraped_at,
+        }
+        for item in raw
+    ]
+
+
 class DemoShopScraper(Scraper):
     """Scrapes the demo shop listing with headless Chromium."""
 
@@ -123,22 +144,7 @@ class DemoShopScraper(Scraper):
         finally:
             await context.close()
 
-        scraped_at = self._scraped_at or utcnow()
-        base = s.demo_shop_url + "/"
-        return [
-            {
-                "external_id": item["external_id"],
-                "title": item["title"],
-                "url": urljoin(base, item["href"].split("?")[0]) if item.get("href") else "",
-                "price": item["price"],
-                "currency": item["currency"],
-                "in_stock": item["in_stock"],
-                "image_url": urljoin(base, item["image"]) if item.get("image") else None,
-                "category": (item.get("category") or "").strip() or None,
-                "scraped_at": scraped_at,
-            }
-            for item in raw
-        ]
+        return build_records(raw, s, self._scraped_at or utcnow())
 
     async def _load_all(self, page: Page) -> None:
         """Wait for the first batch, then click "Load more" until every page is rendered."""

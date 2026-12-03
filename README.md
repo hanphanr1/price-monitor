@@ -2,7 +2,7 @@
 
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-108%20passed-brightgreen?logo=pytest&logoColor=white)](tests)
+[![Tests](https://img.shields.io/badge/tests-111%20passed-brightgreen?logo=pytest&logoColor=white)](tests)
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-D7FF64?logo=ruff&logoColor=black)](https://docs.astral.sh/ruff/)
 [![Playwright](https://img.shields.io/badge/Playwright-Chromium-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/python/)
 
@@ -45,7 +45,7 @@ API, CSV / Google Sheets exports and an **APScheduler** job runner complete the 
 - **Secure by default** — every server binds to `127.0.0.1`; Docker publishes ports on
   `127.0.0.1` only; secrets only via env / `.env` (gitignored), Telegram token stored as
   `SecretStr` and never logged.
-- **Quality** — 108 offline pytest tests (fixtures, respx/mocks, FastAPI TestClient, plus
+- **Quality** — 111 offline pytest tests (fixtures, respx/mocks, FastAPI TestClient, plus
   Playwright end-to-end tests against the local shop), ruff, mypy, type hints throughout.
 
 ## Screenshots
@@ -138,6 +138,8 @@ reachable from other machines. The image is `python:3.12-slim` + `libatomic1` (n
 Playwright's Node driver) + `playwright install --with-deps --only-shell chromium` (headless shell
 only, ~1.7 GB image) and runs as an unprivileged user (uid 10001). The compose project is named
 `price-monitor`, so `make docker-down` works from any checkout.
+Compose pins `DATABASE_PATH=/data/price_monitor.db` for every service (it overrides `.env`), and
+the scheduler stores demo links via `DEMO_SHOP_PUBLIC_URL` so they open from the host browser.
 
 Verified on Docker 29.10 (2026-12-03): image builds, both `/healthz` endpoints return 200, and the
 scheduler's first cycle writes 80 products / 80 history rows to the shared volume; an extra
@@ -162,6 +164,7 @@ loaded with pydantic-settings and validated at start-up.
 | `BOOKS_PAGES` | `3` | Catalogue pages to scrape (20 books each) |
 | `BOOKS_CONCURRENCY` / `BOOKS_DELAY_SECONDS` | `2` / `1.0` | Max parallel requests / min delay between requests |
 | `DEMO_SHOP_URL` | `http://127.0.0.1:8100` | Where the scraper finds the demo shop |
+| `DEMO_SHOP_PUBLIC_URL` | unset (= `DEMO_SHOP_URL`) | Base for stored demo product/image links; compose sets `http://127.0.0.1:8100` |
 | `DEMO_SHOP_HOST` / `DEMO_SHOP_PORT` | `127.0.0.1` / `8100` | Where `demo-shop` binds |
 | `DEMO_SHOP_API_DELAY_MS` | `800` | Artificial API latency (keeps plain HTTP scrapers blind) |
 | `DEMO_SHOP_PRICE_BUCKET_SECONDS` | `180` | How often demo prices move |
@@ -244,7 +247,7 @@ price-monitor/
 ## Testing
 
 ```bash
-make test        # full suite: 108 tests, ~10 s, no internet needed
+make test        # full suite: 111 tests, ~10 s, no internet needed
 make test-fast   # skip the Playwright integration tests
 make lint        # ruff check + ruff format --check + mypy
 ```

@@ -42,6 +42,9 @@ class Settings(BaseSettings):
 
     # --- source: self-hosted JS demo shop -------------------------------------------------------
     demo_shop_url: str = "http://127.0.0.1:8100"
+    # Base for the product/image links we *store* (e.g. http://127.0.0.1:8100 when the scraper
+    # reaches the shop as http://demo-shop:8100 inside Docker). Unset -> use demo_shop_url.
+    demo_shop_public_url: str | None = None
     demo_shop_host: str = "127.0.0.1"
     demo_shop_port: int = Field(8100, ge=1, le=65535)
     demo_shop_api_delay_ms: int = Field(800, ge=0, le=10_000)
@@ -73,7 +76,11 @@ class Settings(BaseSettings):
     dashboard_port: int = Field(8000, ge=1, le=65535)
 
     @field_validator(
-        "telegram_bot_token", "telegram_chat_id", "gsheets_spreadsheet_id", mode="before"
+        "telegram_bot_token",
+        "telegram_chat_id",
+        "gsheets_spreadsheet_id",
+        "demo_shop_public_url",
+        mode="before",
     )
     @classmethod
     def _blank_to_none(cls, value: object) -> object:
