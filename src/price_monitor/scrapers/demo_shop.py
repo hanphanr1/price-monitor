@@ -108,9 +108,11 @@ class DemoShopScraper(Scraper):
             # Don't download images/fonts: we only need the DOM. Cheaper and politer.
             await page.route(
                 "**/*",
-                lambda route: route.abort()
-                if route.request.resource_type in {"image", "font", "media"}
-                else route.continue_(),
+                lambda route: (
+                    route.abort()
+                    if route.request.resource_type in {"image", "font", "media"}
+                    else route.continue_()
+                ),
             )
             response = await page.goto(self.start_url, wait_until="domcontentloaded")
             if response is None or response.status >= 400:

@@ -72,7 +72,9 @@ class Settings(BaseSettings):
     dashboard_host: str = "127.0.0.1"
     dashboard_port: int = Field(8000, ge=1, le=65535)
 
-    @field_validator("telegram_bot_token", "telegram_chat_id", "gsheets_spreadsheet_id", mode="before")
+    @field_validator(
+        "telegram_bot_token", "telegram_chat_id", "gsheets_spreadsheet_id", mode="before"
+    )
     @classmethod
     def _blank_to_none(cls, value: object) -> object:
         if isinstance(value, str) and not value.strip():
@@ -93,8 +95,11 @@ class Settings(BaseSettings):
 
     @property
     def telegram_enabled(self) -> bool:
-        return bool(self.telegram_bot_token and self.telegram_bot_token.get_secret_value()
-                    and self.telegram_chat_id)
+        return bool(
+            self.telegram_bot_token
+            and self.telegram_bot_token.get_secret_value()
+            and self.telegram_chat_id
+        )
 
 
 @lru_cache(maxsize=1)

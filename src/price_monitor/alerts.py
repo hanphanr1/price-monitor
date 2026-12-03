@@ -60,6 +60,6 @@ class AlertService:
             try:
                 notifier.send(text)
                 delivered = True
-            except Exception as exc:  # noqa: BLE001 - isolation of side channels is the point
+            except Exception as exc:
                 logger.error("notifier %s failed: %s", type(notifier).__name__, exc)
         return delivered

@@ -42,24 +42,70 @@ def _item(sku: str, title: str, category: str, price: str, description: str) -> 
 
 
 CATALOG: tuple[CatalogItem, ...] = (
-    _item("AUD-100", "Nimbus Wireless Earbuds", "Audio", "79.00", "Compact earbuds with 28h battery."),
-    _item("AUD-101", "Halcyon Over-Ear Headphones", "Audio", "189.00", "Active noise cancelling, USB-C."),
+    _item(
+        "AUD-100", "Nimbus Wireless Earbuds", "Audio", "79.00", "Compact earbuds with 28h battery."
+    ),
+    _item(
+        "AUD-101",
+        "Halcyon Over-Ear Headphones",
+        "Audio",
+        "189.00",
+        "Active noise cancelling, USB-C.",
+    ),
     _item("AUD-102", "Pebble Bluetooth Speaker", "Audio", "49.90", "Splash-proof pocket speaker."),
-    _item("AUD-103", "Aria Studio Monitor Pair", "Audio", "329.00", "5-inch bi-amped nearfield monitors."),
+    _item(
+        "AUD-103",
+        "Aria Studio Monitor Pair",
+        "Audio",
+        "329.00",
+        "5-inch bi-amped nearfield monitors.",
+    ),
     _item("AUD-104", "Echo Lane Soundbar", "Audio", "249.00", "Dolby Atmos soundbar with sub."),
-    _item("HOM-200", "Lumen Smart Bulb (4-pack)", "Smart Home", "54.99", "Tunable white + colour, Matter."),
-    _item("HOM-201", "Sentinel Video Doorbell", "Smart Home", "129.00", "2K HDR doorbell with chime."),
-    _item("HOM-202", "Thermo One Smart Thermostat", "Smart Home", "199.00", "Learning thermostat, 3 sensors."),
-    _item("HOM-203", "Breeze Air Purifier", "Smart Home", "159.50", "HEPA-13 for rooms up to 40 m2."),
-    _item("HOM-204", "Plug Mini Smart Socket", "Smart Home", "19.99", "Energy monitoring smart plug."),
+    _item(
+        "HOM-200",
+        "Lumen Smart Bulb (4-pack)",
+        "Smart Home",
+        "54.99",
+        "Tunable white + colour, Matter.",
+    ),
+    _item(
+        "HOM-201", "Sentinel Video Doorbell", "Smart Home", "129.00", "2K HDR doorbell with chime."
+    ),
+    _item(
+        "HOM-202",
+        "Thermo One Smart Thermostat",
+        "Smart Home",
+        "199.00",
+        "Learning thermostat, 3 sensors.",
+    ),
+    _item(
+        "HOM-203", "Breeze Air Purifier", "Smart Home", "159.50", "HEPA-13 for rooms up to 40 m2."
+    ),
+    _item(
+        "HOM-204", "Plug Mini Smart Socket", "Smart Home", "19.99", "Energy monitoring smart plug."
+    ),
     _item("HOM-205", "Orbit Robot Vacuum", "Smart Home", "399.00", "LiDAR mapping, self-emptying."),
-    _item("WEA-300", "Pulse Fitness Band", "Wearables", "39.95", "Heart rate, SpO2, 14-day battery."),
-    _item("WEA-301", "Vertex GPS Running Watch", "Wearables", "279.00", "Dual-band GPS, maps, music."),
+    _item(
+        "WEA-300", "Pulse Fitness Band", "Wearables", "39.95", "Heart rate, SpO2, 14-day battery."
+    ),
+    _item(
+        "WEA-301", "Vertex GPS Running Watch", "Wearables", "279.00", "Dual-band GPS, maps, music."
+    ),
     _item("WEA-302", "Lumi Smart Ring", "Wearables", "299.00", "Sleep and recovery tracking ring."),
-    _item("WEA-303", "Trail Kids Smartwatch", "Wearables", "89.00", "LTE kids watch with SOS button."),
+    _item(
+        "WEA-303", "Trail Kids Smartwatch", "Wearables", "89.00", "LTE kids watch with SOS button."
+    ),
     _item("ACC-400", "Volt 65W GaN Charger", "Accessories", "45.00", "3-port USB-C PD charger."),
-    _item("ACC-401", "Dock Pro USB-C Hub", "Accessories", "119.00", "12-in-1 dock, dual 4K output."),
-    _item("ACC-402", "Slate Mechanical Keyboard", "Accessories", "139.00", "Hot-swap, gasket mount, 75%."),
+    _item(
+        "ACC-401", "Dock Pro USB-C Hub", "Accessories", "119.00", "12-in-1 dock, dual 4K output."
+    ),
+    _item(
+        "ACC-402",
+        "Slate Mechanical Keyboard",
+        "Accessories",
+        "139.00",
+        "Hot-swap, gasket mount, 75%.",
+    ),
     _item("ACC-403", "Glide Wireless Mouse", "Accessories", "69.00", "8K DPI ergonomic mouse."),
     _item("ACC-404", "Vault 2TB Portable SSD", "Accessories", "179.00", "USB 3.2 Gen 2x2, IP65."),
 )

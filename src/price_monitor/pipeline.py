@@ -81,7 +81,7 @@ async def run_scraper(
             db, result, run_id=run_id, settings=settings, alert_service=alert_service
         )
         summary.status = "success" if result.snapshots else "empty"
-    except Exception as exc:  # noqa: BLE001 - one failing source must not stop the others
+    except Exception as exc:
         logger.exception("[%s] scrape failed", scraper.source)
         summary = RunSummary(
             run_id=run_id,

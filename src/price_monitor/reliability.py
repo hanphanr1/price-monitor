@@ -99,7 +99,7 @@ async def with_retries(
     """
     retrying = AsyncRetrying(
         stop=stop_after_attempt(attempts),
-        wait=wait_exponential_jitter(initial=backoff_base, max=backoff_max, jitter=backoff_base),
+        wait=wait_exponential_jitter(multiplier=backoff_base, max=backoff_max, jitter=backoff_base),
         retry=retry_if_exception_type(retry_on),
         before_sleep=_log_retry,
         reraise=True,
@@ -167,7 +167,7 @@ class RobotsPolicy:
             parser.parse([])
             return parser
         if response.status_code in (401, 403):
-            parser.disallow_all = True  # same convention as urllib.robotparser.read()
+            parser.disallow_all = True  # type: ignore[attr-defined]  # same convention as urllib.robotparser.read()
         elif response.status_code >= 400:
             parser.parse([])  # no robots.txt -> no restrictions
         else:

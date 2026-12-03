@@ -48,6 +48,10 @@ testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = "-ra"
+filterwarnings = [
+    # Starlette 1.x nudges towards httpx2 for TestClient; harmless for this test suite.
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+]
 markers = [
     "integration: tests that launch a real headless browser against the local demo shop",
 ]
@@ -68,3 +72,4 @@ ignore = ["B008"]
 python_version = "3.12"
 strict = false
 ignore_missing_imports = true
+plugins = ["pydantic.mypy"]

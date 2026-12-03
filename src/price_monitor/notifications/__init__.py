@@ -16,7 +16,8 @@ def build_notifiers(settings: Settings) -> list[Notifier]:
     """Return the notifiers enabled by configuration (empty list by default)."""
     notifiers: list[Notifier] = []
     if settings.telegram_enabled:
-        assert settings.telegram_bot_token is not None and settings.telegram_chat_id is not None
+        assert settings.telegram_bot_token is not None
+        assert settings.telegram_chat_id is not None
         notifiers.append(
             TelegramNotifier(
                 settings.telegram_bot_token.get_secret_value(),

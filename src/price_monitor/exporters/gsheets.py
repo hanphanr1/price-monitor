@@ -29,7 +29,7 @@ def export_to_google_sheets(db: Database, settings: Settings) -> int | None:
             "GSHEETS_ENABLED=true requires GSHEETS_CREDENTIALS_FILE and GSHEETS_SPREADSHEET_ID"
         )
     try:
-        import gspread  # noqa: PLC0415 - optional dependency, imported only when enabled
+        import gspread
     except ImportError as exc:  # pragma: no cover - depends on the environment
         raise RuntimeError("gspread is not installed; run `uv sync --extra sheets`") from exc
 

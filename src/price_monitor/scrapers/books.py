@@ -31,7 +31,9 @@ def _external_id_from_href(href: str) -> str:
     return parts[-1] if parts else ""
 
 
-def parse_listing(html: str, page_url: str, *, scraped_at: datetime | None = None) -> list[dict[str, Any]]:
+def parse_listing(
+    html: str, page_url: str, *, scraped_at: datetime | None = None
+) -> list[dict[str, Any]]:
     """Extract raw product dicts from a catalogue listing page.
 
     Missing fields are left empty/``None`` on purpose: validation happens later in
@@ -66,7 +68,6 @@ def parse_listing(html: str, page_url: str, *, scraped_at: datetime | None = Non
             }
         )
     return records
-
 
 
 class BooksScraper(Scraper):

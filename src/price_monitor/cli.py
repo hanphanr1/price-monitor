@@ -92,7 +92,6 @@ def demo_shop(
 ) -> None:
     """Start the self-hosted JavaScript demo shop (the dynamic scraping target)."""
     import uvicorn
-
     from demo_shop.app import create_app
 
     settings = _settings()
@@ -195,8 +194,10 @@ def stats() -> None:
     for key, value in data.items():
         typer.echo(f"{key:<14} {value}")
     if last:
-        typer.echo(f"{'last_run':<14} #{last['id']} {last['source']} {last['status']} "
-                   f"at {last['finished_at']}")
+        typer.echo(
+            f"{'last_run':<14} #{last['id']} {last['source']} {last['status']} "
+            f"at {last['finished_at']}"
+        )
 
 
 if __name__ == "__main__":  # pragma: no cover

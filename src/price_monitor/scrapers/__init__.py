@@ -23,7 +23,9 @@ def build_scrapers(settings: Settings, source: str = "all") -> list[Scraper]:
     try:
         return [SCRAPERS[source](settings)]
     except KeyError:
-        raise ValueError(f"unknown source {source!r}; choose from all, {', '.join(SCRAPERS)}") from None
+        raise ValueError(
+            f"unknown source {source!r}; choose from all, {', '.join(SCRAPERS)}"
+        ) from None
 
 
 __all__ = ["SCRAPERS", "BooksScraper", "DemoShopScraper", "Scraper", "SourceName", "build_scrapers"]

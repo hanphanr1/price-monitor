@@ -120,7 +120,8 @@ def create_app(*, api_delay_ms: int | None = None, bucket_seconds: int | None = 
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 220">'
             f'<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'
             f'<stop offset="0" stop-color="hsl({hue},70%,62%)"/>'
-            f'<stop offset="1" stop-color="hsl({(hue + 40) % 360},65%,42%)"/></linearGradient></defs>'
+            f'<stop offset="1" stop-color="hsl({(hue + 40) % 360},65%,42%)"/>'
+            "</linearGradient></defs>"
             '<rect width="320" height="220" fill="url(#g)"/>'
             '<text x="160" y="132" font-family="system-ui,sans-serif" font-size="64" '
             f'font-weight="700" fill="rgba(255,255,255,.92)" text-anchor="middle">{initials}</text>'

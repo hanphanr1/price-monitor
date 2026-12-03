@@ -124,9 +124,7 @@ def create_app(settings: Settings | None = None, db: Database | None = None) -> 
         context = {"products": products, "q": q or "", "source": source or ""}
         if request.headers.get("HX-Request"):  # HTMX live search swaps only the table
             return render(request, "partials/product_table.html", **context)
-        return render(
-            request, "products.html", active="products", sources=db.sources(), **context
-        )
+        return render(request, "products.html", active="products", sources=db.sources(), **context)
 
     @app.get("/products/{product_id}", response_class=HTMLResponse, include_in_schema=False)
     def product_detail(request: Request, product_id: int) -> HTMLResponse:
@@ -216,9 +214,7 @@ def create_app(settings: Settings | None = None, db: Database | None = None) -> 
             raise HTTPException(404, "Product not found")
         return _product_out(product)
 
-    @app.get(
-        "/api/products/{product_id}/history", response_model=ProductHistoryOut, tags=["api"]
-    )
+    @app.get("/api/products/{product_id}/history", response_model=ProductHistoryOut, tags=["api"])
     def api_history(product_id: int) -> ProductHistoryOut:
         product = db.get_product(product_id)
         if product is None:
