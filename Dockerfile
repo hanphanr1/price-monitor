@@ -1,0 +1,40 @@
+# syntax=docker/dockerfile:1
+# One image for all three services (demo-shop, dashboard, scheduler).
+FROM python:3.12-slim-bookworm
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    UV_LINK_MODE=copy \
+    UV_COMPILE_BYTECODE=1 \
+    UV_PROJECT_ENVIRONMENT=/opt/venv \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+    PATH="/opt/venv/bin:$PATH"
+
+COPY --from=ghcr.io/astral-sh/uv:0.13.12 /uv /usr/local/bin/uv
+
+WORKDIR /app
+
+# Dependencies first for better layer caching.
+COPY pyproject.toml uv.lock README.md ./
+RUN uv sync --frozen --no-dev --no-install-project
+
+# Chromium + its system libraries (needs root, done at build time only).
+RUN playwright install --with-deps chromium \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY src ./src
+COPY demo_shop ./demo_shop
+COPY scripts ./scripts
+RUN uv sync --frozen --no-dev
+
+# Run as an unprivileged user.
+RUN useradd --create-home --uid 10001 app \
+    && mkdir -p /data \
+    && chown -R app:app /data /app
+USER app
+
+ENV DATABASE_PATH=/data/price_monitor.db
+
+# Default: dashboard. NOTE: inside the container the servers must listen on 0.0.0.0 to be
+# reachable through Docker's port mapping; docker-compose publishes them on 127.0.0.1 only.
+CMD ["python", "-m", "price_monitor", "serve"]

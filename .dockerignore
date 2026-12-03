@@ -1,0 +1,13 @@
+.git
+.venv
+data
+exports
+secrets
+.env
+.env.*
+!.env.example
+**/__pycache__
+.pytest_cache
+.ruff_cache
+.mypy_cache
+docs/screenshots

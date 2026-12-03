@@ -1,0 +1,49 @@
+# Local stack: JS demo shop + dashboard + scheduler sharing one SQLite volume.
+# All published ports are bound to 127.0.0.1 on the host - nothing is exposed to the network.
+# (Inside containers the apps listen on 0.0.0.0 so Docker can forward to them; that is not
+# reachable from outside the host because of the 127.0.0.1 port binding below.)
+
+x-app: &app
+  build: .
+  image: price-monitor:latest
+  restart: unless-stopped
+  env_file:
+    - path: .env
+      required: false
+  volumes:
+    - price-data:/data
+
+services:
+  demo-shop:
+    <<: *app
+    command: ["python", "-m", "price_monitor", "demo-shop", "--host", "0.0.0.0", "--port", "8100"]
+    ports:
+      - "127.0.0.1:8100:8100"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/healthz')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  dashboard:
+    <<: *app
+    command: ["python", "-m", "price_monitor", "serve", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+
+  scheduler:
+    <<: *app
+    command: ["python", "-m", "price_monitor", "schedule"]
+    environment:
+      DEMO_SHOP_URL: http://demo-shop:8100
+    depends_on:
+      demo-shop:
+        condition: service_healthy
+
+volumes:
+  price-data:
