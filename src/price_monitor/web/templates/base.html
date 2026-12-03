@@ -10,7 +10,7 @@
   {% block head %}{% endblock %}
 </head>
 <body>
-  <aside class="sidebar">
+  <aside class="sidebar"><div class="side-inner">
     <a class="logo" href="/">
       <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8"/><path d="M7 21l6-6 4 4 8-9"/></svg>
       <span>Price<b>Monitor</b></span>
@@ -25,10 +25,10 @@
     <nav>
       <a href="/export.csv"><span class="i">⇩</span>Export CSV</a>
       <a href="/export.csv?kind=history"><span class="i">⇩</span>History CSV</a>
-      <a href="/api/docs"><span class="i">{ }</span>API docs</a>
+      <a href="/api/docs"><span class="i">{}</span>API docs</a>
     </nav>
     <div class="side-foot">v{{ version }} · alerts at −{{ threshold|round(1) }}%</div>
-  </aside>
+  </div></aside>
   <main class="content">
     {% block content %}{% endblock %}
   </main>

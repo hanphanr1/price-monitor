@@ -48,7 +48,7 @@
   </section>
 </div>
 
-<div class="grid-2">
+<div class="grid-2 even">
   <section class="card">
     <div class="card-head"><h2>Latest alerts</h2><a href="/alerts">All alerts →</a></div>
     {% if alerts %}
@@ -76,7 +76,7 @@
         <tr>
           <td class="muted">{{ r.id }}</td>
           <td>{{ source_badge(r.source) }}</td>
-          <td><span class="dot {{ r.status }}"></span>{{ r.status }}</td>
+          <td class="nowrap"><span class="dot {{ r.status }}"></span>{{ r.status }}</td>
           <td class="num">{{ r.items_scraped }}{% if r.items_invalid %} <span class="muted">(+{{ r.items_invalid }} invalid)</span>{% endif %}</td>
           <td class="num">{{ r.price_changes }}</td>
           <td class="num muted">{{ r.finished_at|timeago }}</td>
