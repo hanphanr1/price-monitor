@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import source_badge, change_pill %}
+{% block title %}Alerts{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div><h1>Alerts</h1><p class="sub">Price drops of at least {{ threshold|round(1) }}% (set <code>ALERT_DROP_THRESHOLD_PCT</code>). Telegram delivery is optional.</p></div>
+  <a class="btn ghost" href="/api/alerts">JSON</a>
+</header>
+<section class="card">
+{% if alerts %}
+  <table class="table">
+    <thead><tr><th>Product</th><th>Source</th><th class="num">Was</th><th class="num">Now</th><th class="num">Drop</th><th class="num">Threshold</th><th>Notified</th><th class="num">When</th></tr></thead>
+    <tbody>
+    {% for a in alerts %}
+      <tr>
+        <td class="title-cell"><a href="/products/{{ a.product_id }}">{{ a.title }}</a></td>
+        <td>{{ source_badge(a.source) }}</td>
+        <td class="num muted strike">{{ a.old_price|money(a.currency) }}</td>
+        <td class="num strong">{{ a.new_price|money(a.currency) }}</td>
+        <td class="num">{{ change_pill(a.change_pct) }}</td>
+        <td class="num muted">−{{ a.threshold_pct|round(1) }}%</td>
+        <td>{% if a.notified %}<span class="badge ok">sent</span>{% else %}<span class="badge muted-badge">log only</span>{% endif %}</td>
+        <td class="num muted" title="{{ a.created_at|datetime }}">{{ a.created_at|timeago }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <div class="empty">No alerts yet. They appear when a price falls by at least {{ threshold|round(1) }}% between two observations.</div>
+{% endif %}
+</section>
+{% endblock %}

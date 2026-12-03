@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Price Monitor{% endblock %} · Price Monitor</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%234f46e5'/><path d='M7 21l6-6 4 4 8-9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+  <script src="{{ url_for('static', path='vendor/htmx.min.js') }}" defer></script>
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="logo" href="/">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8"/><path d="M7 21l6-6 4 4 8-9"/></svg>
+      <span>Price<b>Monitor</b></span>
+    </a>
+    <nav>
+      <a href="/" class="{{ 'active' if active == 'overview' }}"><span class="i">◧</span>Overview</a>
+      <a href="/products" class="{{ 'active' if active == 'products' }}"><span class="i">▤</span>Products</a>
+      <a href="/changes" class="{{ 'active' if active == 'changes' }}"><span class="i">⇅</span>Price changes</a>
+      <a href="/alerts" class="{{ 'active' if active == 'alerts' }}"><span class="i">⚑</span>Alerts</a>
+    </nav>
+    <div class="side-section">Data</div>
+    <nav>
+      <a href="/export.csv"><span class="i">⇩</span>Export CSV</a>
+      <a href="/export.csv?kind=history"><span class="i">⇩</span>History CSV</a>
+      <a href="/api/docs"><span class="i">{ }</span>API docs</a>
+    </nav>
+    <div class="side-foot">v{{ version }} · alerts at −{{ threshold|round(1) }}%</div>
+  </aside>
+  <main class="content">
+    {% block content %}{% endblock %}
+  </main>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

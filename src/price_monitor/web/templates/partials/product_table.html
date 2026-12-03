@@ -1,0 +1,22 @@
+{% from "partials/macros.html" import source_badge, change_pill, stock %}
+{% if products %}
+<table class="table">
+  <thead><tr><th>Product</th><th>Source</th><th class="num">Price</th><th class="num">Last change</th><th>Stock</th><th class="num">Points</th><th class="num">Seen</th></tr></thead>
+  <tbody>
+  {% for p in products %}
+    <tr>
+      <td class="title-cell"><a href="/products/{{ p.id }}">{{ p.title }}</a><div class="muted tiny">{{ p.external_id }}{% if p.category %} · {{ p.category }}{% endif %}</div></td>
+      <td>{{ source_badge(p.source) }}</td>
+      <td class="num strong">{{ p.last_price|money(p.currency) }}</td>
+      <td class="num">{{ change_pill(p.change_pct) }}</td>
+      <td>{{ stock(p.in_stock) }}</td>
+      <td class="num muted">{{ p.observations }}</td>
+      <td class="num muted">{{ p.last_seen_at|timeago }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="muted tiny table-foot">{{ products|length }} product{{ '' if products|length == 1 else 's' }}</p>
+{% else %}
+<div class="empty">No products match{% if q %} “{{ q }}”{% endif %}.</div>
+{% endif %}

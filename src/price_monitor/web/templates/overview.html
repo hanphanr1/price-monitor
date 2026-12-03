@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import changes_table, change_pill, source_badge %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Overview</h1>
+    <p class="sub">Tracking {{ stats.products }} products across {{ stats.sources }} sources ·
+      last run {{ stats.last_run.finished_at|timeago if stats.last_run else 'never' }}</p>
+  </div>
+  <a class="btn" href="/export.csv">Export CSV</a>
+</header>
+
+<section class="kpis">
+  <div class="kpi"><span class="kpi-label">Products tracked</span><span class="kpi-value">{{ stats.products }}</span><span class="kpi-foot">{{ stats.in_stock }} in stock</span></div>
+  <div class="kpi"><span class="kpi-label">Sources</span><span class="kpi-value">{{ stats.sources }}</span><span class="kpi-foot">{% for s in sources %}{{ source_labels.get(s, s) }}{% if not loop.last %} · {% endif %}{% endfor %}</span></div>
+  <div class="kpi"><span class="kpi-label">Price observations</span><span class="kpi-value">{{ "{:,}".format(stats.observations) }}</span><span class="kpi-foot">{{ stats.price_changes }} price changes</span></div>
+  <div class="kpi accent"><span class="kpi-label">Price-drop alerts</span><span class="kpi-value">{{ stats.alerts }}</span><span class="kpi-foot">drops ≥ {{ threshold|round(1) }}%</span></div>
+  <div class="kpi">
+    <span class="kpi-label">Last run</span>
+    {% if stats.last_run %}
+      <span class="kpi-value small">{{ stats.last_run.finished_at|timeago }}</span>
+      <span class="kpi-foot"><span class="dot {{ stats.last_run.status }}"></span>{{ stats.last_run.status }} · {{ stats.runs }} runs total</span>
+    {% else %}
+      <span class="kpi-value small">—</span><span class="kpi-foot">no runs yet</span>
+    {% endif %}
+  </div>
+</section>
+
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head"><h2>Recent price changes</h2><a href="/changes">View all →</a></div>
+    {{ changes_table(changes, compact=True) }}
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Biggest recent drops</h2><a href="/changes?drops=true">Drops only →</a></div>
+    {% if drops %}
+    <ul class="drop-list">
+      {% for d in drops %}
+      <li>
+        <a href="/products/{{ d.product_id }}">{{ d.title }}</a>
+        <span class="drop-meta">{{ d.old_price|money(d.currency) }} → <b>{{ d.new_price|money(d.currency) }}</b></span>
+        {{ change_pill(d.change_pct) }}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<div class="empty">No drops yet.</div>{% endif %}
+  </section>
+</div>
+
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head"><h2>Latest alerts</h2><a href="/alerts">All alerts →</a></div>
+    {% if alerts %}
+    <table class="table">
+      <tbody>
+      {% for a in alerts %}
+        <tr>
+          <td class="title-cell"><a href="/products/{{ a.product_id }}">{{ a.title }}</a></td>
+          <td class="num">{{ a.new_price|money(a.currency) }}</td>
+          <td class="num">{{ change_pill(a.change_pct) }}</td>
+          <td class="num muted">{{ a.created_at|timeago }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<div class="empty">No alerts — prices are calm.</div>{% endif %}
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Recent scrape runs</h2><a href="/api/runs">JSON →</a></div>
+    {% if runs %}
+    <table class="table">
+      <thead><tr><th>#</th><th>Source</th><th>Status</th><th class="num">Items</th><th class="num">Changes</th><th class="num">Finished</th></tr></thead>
+      <tbody>
+      {% for r in runs %}
+        <tr>
+          <td class="muted">{{ r.id }}</td>
+          <td>{{ source_badge(r.source) }}</td>
+          <td><span class="dot {{ r.status }}"></span>{{ r.status }}</td>
+          <td class="num">{{ r.items_scraped }}{% if r.items_invalid %} <span class="muted">(+{{ r.items_invalid }} invalid)</span>{% endif %}</td>
+          <td class="num">{{ r.price_changes }}</td>
+          <td class="num muted">{{ r.finished_at|timeago }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<div class="empty">No runs yet. Try <code>make scrape</code>.</div>{% endif %}
+  </section>
+</div>
+{% endblock %}

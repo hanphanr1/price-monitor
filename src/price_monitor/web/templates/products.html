@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Products{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div><h1>Products</h1><p class="sub">Latest known price per product. Search updates live.</p></div>
+  <a class="btn ghost" href="/export.csv">Export CSV</a>
+</header>
+<section class="card">
+  <form class="filters" hx-get="/products" hx-target="#product-table" hx-trigger="input changed delay:250ms from:input, change from:select" hx-push-url="true">
+    <input type="search" name="q" value="{{ q }}" placeholder="Search title or SKU…" aria-label="Search products" autocomplete="off">
+    <select name="source" aria-label="Filter by source">
+      <option value="">All sources</option>
+      {% for s in sources %}<option value="{{ s }}" {{ 'selected' if s == source }}>{{ source_labels.get(s, s) }}</option>{% endfor %}
+    </select>
+    <noscript><button class="btn">Filter</button></noscript>
+  </form>
+  <div id="product-table">{% include "partials/product_table.html" %}</div>
+</section>
+{% endblock %}

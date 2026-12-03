@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import changes_table %}
+{% block title %}Price changes{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div><h1>Price changes</h1><p class="sub">Every observed price movement, newest first (old → new).</p></div>
+  <a class="btn ghost" href="/api/changes">JSON</a>
+</header>
+<section class="card">
+  <form class="filters" method="get" action="/changes">
+    <select name="source" aria-label="Filter by source" onchange="this.form.submit()">
+      <option value="">All sources</option>
+      {% for s in sources %}<option value="{{ s }}" {{ 'selected' if s == source }}>{{ source_labels.get(s, s) }}</option>{% endfor %}
+    </select>
+    <label class="check"><input type="checkbox" name="drops" value="true" {{ 'checked' if drops }} onchange="this.form.submit()"> Drops only</label>
+  </form>
+  {{ changes_table(changes) }}
+</section>
+{% endblock %}

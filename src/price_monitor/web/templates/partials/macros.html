@@ -1,0 +1,37 @@
+{% macro source_badge(source) -%}
+  <span class="badge src-{{ source }}">{{ source_labels.get(source, source) }}</span>
+{%- endmacro %}
+
+{% macro change_pill(pct) -%}
+  <span class="pill {{ pct|change_class }}">{% if pct is not none and pct < 0 %}▼{% elif pct is not none and pct > 0 %}▲{% endif %} {{ pct|pct }}</span>
+{%- endmacro %}
+
+{% macro stock(in_stock) -%}
+  {% if in_stock %}<span class="stock in">In stock</span>{% else %}<span class="stock out">Out of stock</span>{% endif %}
+{%- endmacro %}
+
+{% macro changes_table(changes, compact=False) -%}
+{% if changes %}
+<table class="table">
+  <thead><tr>
+    <th>Product</th>{% if not compact %}<th>Source</th>{% endif %}
+    <th class="num">Old</th><th></th><th class="num">New</th><th class="num">Change</th><th class="num">When</th>
+  </tr></thead>
+  <tbody>
+  {% for c in changes %}
+    <tr>
+      <td class="title-cell"><a href="/products/{{ c.product_id }}">{{ c.title }}</a></td>
+      {% if not compact %}<td>{{ source_badge(c.source) }}</td>{% endif %}
+      <td class="num muted strike">{{ c.old_price|money(c.currency) }}</td>
+      <td class="arrow">→</td>
+      <td class="num strong">{{ c.new_price|money(c.currency) }}</td>
+      <td class="num">{{ change_pill(c.change_pct) }}</td>
+      <td class="num muted" title="{{ c.scraped_at|datetime }}">{{ c.scraped_at|timeago }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="empty">No price changes recorded yet. Run a few scrape cycles to see movement.</div>
+{% endif %}
+{%- endmacro %}
