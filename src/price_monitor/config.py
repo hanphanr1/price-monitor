@@ -22,6 +22,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
+        hide_input_in_errors=True,
     )
 
     # --- general -----------------------------------------------------------------------------
@@ -100,7 +101,12 @@ class Settings(BaseSettings):
     @field_validator("books_base_url", "demo_shop_url", "demo_shop_public_url")
     @classmethod
     def _validate_source_url(cls, value: str | None) -> str | None:
-        return validate_http_url(value) if value is not None else None
+        if value is None:
+            return None
+        try:
+            return validate_http_url(value)
+        except ValueError:
+            raise ValueError("expected an absolute HTTP(S) URL") from None
 
     @field_validator("books_base_url", "demo_shop_url")
     @classmethod

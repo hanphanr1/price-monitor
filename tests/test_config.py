@@ -21,6 +21,15 @@ def test_settings_reject_non_http_or_relative_urls(
     assert exc_info.value.errors()[0]["loc"] == (name.lower(),)
 
 
+def test_settings_error_hides_invalid_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DEMO_SHOP_PUBLIC_URL", "http://localhost:not-a-port")
+
+    with pytest.raises(ValidationError) as exc_info:
+        Settings(_env_file=None)  # type: ignore[call-arg]
+
+    assert "not-a-port" not in str(exc_info.value)
+
+
 def test_settings_accept_absolute_http_urls(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BOOKS_BASE_URL", "https://books.toscrape.com/")
     monkeypatch.setenv("DEMO_SHOP_URL", "http://demo-shop:8100/")
