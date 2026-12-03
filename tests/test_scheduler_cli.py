@@ -134,7 +134,7 @@ def test_cli_export_failure_keeps_existing_file(
 
 
 @pytest.mark.parametrize("exists", [False, True])
-def test_cli_export_preserves_normal_file_modes(
+def test_cli_export_sets_new_file_mode_and_preserves_existing_mode(
     cli_env: Path, tmp_path: Path, exists: bool
 ) -> None:
     output = tmp_path / "prices.csv"
@@ -148,7 +148,7 @@ def test_cli_export_preserves_normal_file_modes(
         os.umask(previous_umask)
 
     assert result.exit_code == 0, result.output
-    assert stat.S_IMODE(output.stat().st_mode) == (0o664 if exists else 0o640)
+    assert stat.S_IMODE(output.stat().st_mode) == (0o664 if exists else 0o644)
 
 
 def test_cli_export_rejects_fifo_without_replacing_it(cli_env: Path, tmp_path: Path) -> None:
@@ -160,3 +160,39 @@ def test_cli_export_rejects_fifo_without_replacing_it(cli_env: Path, tmp_path: P
     assert result.exit_code == 2
     assert "regular file" in result.output
     assert stat.S_ISFIFO(output.stat().st_mode)
+
+
+def test_cli_export_rejects_pipe_file_descriptor(cli_env: Path) -> None:
+    if not Path("/proc/self/fd").is_dir():
+        pytest.skip("requires Linux procfs descriptors")
+    read_fd, write_fd = os.pipe()
+    try:
+        result = runner.invoke(cli.app, ["export-csv", "-o", f"/proc/self/fd/{write_fd}"])
+    finally:
+        os.close(write_fd)
+        os.close(read_fd)
+
+    assert result.exit_code == 2
+    assert "regular file" in result.output
+
+
+def test_cli_export_keeps_setgid_on_staging_directory(
+    cli_env: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from price_monitor.exporters import export_products_csv
+
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    shared.chmod(0o2775)
+    output = shared / "prices.csv"
+
+    def check_staging(db, stream):
+        staging = Path(stream.name).parent
+        assert staging.stat().st_mode & stat.S_ISGID
+        return export_products_csv(db, stream)
+
+    monkeypatch.setattr("price_monitor.exporters.export_products_csv", check_staging)
+    result = runner.invoke(cli.app, ["export-csv", "--output", str(output)])
+
+    assert result.exit_code == 0, result.exception
+    assert output.stat().st_gid == shared.stat().st_gid
