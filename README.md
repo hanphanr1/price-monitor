@@ -3,7 +3,7 @@
 [![CI](https://github.com/hanphanr1/price-monitor/actions/workflows/ci.yml/badge.svg)](https://github.com/hanphanr1/price-monitor/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-187%20passed-brightgreen?logo=pytest&logoColor=white)](tests)
+[![Tests](https://img.shields.io/badge/tests-202%20passed-brightgreen?logo=pytest&logoColor=white)](tests)
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-D7FF64?logo=ruff&logoColor=black)](https://docs.astral.sh/ruff/)
 [![Playwright](https://img.shields.io/badge/Playwright-Chromium-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/python/)
 
@@ -45,8 +45,8 @@ an **APScheduler** job runner complete the stack.
   (old → new, coloured %), alerts, run history, `/healthz`, and OpenAPI docs at `/api/docs`.
 - **Local-only by default** — every server binds to `127.0.0.1`, and Docker publishes ports on
   `127.0.0.1` only. Secrets live in env vars or a gitignored `.env`.
-- **Offline test suite** — 187 offline pytest tests (183 unit + 4 local Playwright integration),
-  plus `ruff` and `mypy`.
+- **Offline test suite** — 202 offline pytest tests (198 unit + 4 local Playwright integration),
+  plus `ruff` and `mypy`, run by GitHub Actions on every push and pull request to `main`.
 
 ## Robustness
 
@@ -137,9 +137,12 @@ To populate charts with several hours of history immediately:
 
 ```bash
 make seed             # resets the DB, runs 48 time-travelled demo-shop cycles + 1 books scrape
-make serve
 make screenshots      # regenerates docs/screenshots/*.png
+make serve            # browse the seeded dashboard on http://127.0.0.1:8000
 ```
+
+`make seed` and `make screenshots` reuse a dashboard or demo shop that is already running, or start
+temporary servers on `127.0.0.1` and stop them when they finish.
 
 Without `make`, run `uv run python -m price_monitor <command>` (see [CLI](#cli)). If Chromium is
 missing system libraries on Linux, see [Troubleshooting](#troubleshooting).
@@ -169,7 +172,9 @@ docker compose exec scheduler python -m price_monitor scrape --source demo
 ## Configuration
 
 All settings are environment variables (or a local `.env`, see [`.env.example`](.env.example)),
-loaded with `pydantic-settings` and validated at start-up.
+loaded with `pydantic-settings` and validated at start-up. `BOOKS_BASE_URL`, `DEMO_SHOP_URL`, and
+`DEMO_SHOP_PUBLIC_URL` must be absolute `http(s)://` URLs. Invalid settings stop start-up with an
+error that names the field without echoing the rejected value.
 
 | Variable | Default | Description |
 | --- | --- | --- |
@@ -194,7 +199,7 @@ loaded with `pydantic-settings` and validated at start-up.
 | `HISTORY_BUCKET_MINUTES` | `5` | Width of the idempotency bucket (see below) |
 | `ALERT_DROP_THRESHOLD_PCT` | `10` | Alert when a price falls by at least this % |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | – | Telegram is enabled only when **both** are set |
-| `GSHEETS_ENABLED` | `false` | Enable Google Sheets export |
+| `GSHEETS_ENABLED` | `false` | Enable Google Sheets export (install `gspread` with `uv sync --extra sheets`) |
 | `GSHEETS_CREDENTIALS_FILE` / `GSHEETS_SPREADSHEET_ID` / `GSHEETS_WORKSHEET` | – / – / `prices` | Service-account JSON, target spreadsheet, worksheet |
 | `SCHEDULE_INTERVAL_MINUTES` | `10` | Scheduler interval |
 | `SCHEDULE_SOURCES` | `all` | `all`, `books`, or `demo` |
@@ -204,13 +209,17 @@ loaded with `pydantic-settings` and validated at start-up.
 
 ```text
 python -m price_monitor scrape [--source all|books|demo] [--pages N]   one cycle now
-python -m price_monitor serve [--host 127.0.0.1] [--port 8000]         dashboard + API
+python -m price_monitor serve [--host 127.0.0.1] [--port 8000] [--reload]  dashboard + API
 python -m price_monitor demo-shop [--host 127.0.0.1] [--port 8100]     JS demo shop
-python -m price_monitor schedule [--interval 10] [--source all]        run on an interval
-python -m price_monitor export-csv [-o prices.csv] [--kind products|history]
+python -m price_monitor schedule [--interval N] [--source all|books|demo]  run on an interval
+python -m price_monitor export-csv [-o prices.csv] [--kind products|history]   stdout if no -o
 python -m price_monitor export-sheets                                  needs GSHEETS_ENABLED=true
 python -m price_monitor init-db | stats
 ```
+
+Without `--interval` / `--source`, `schedule` uses `SCHEDULE_INTERVAL_MINUTES` and
+`SCHEDULE_SOURCES`. After `uv sync`, the same commands are also available as `uv run price-monitor
+<command>`.
 
 Example run:
 
@@ -229,7 +238,7 @@ demo   success  scraped=20 invalid=0 new_rows=20 changes=0 alerts=0
 | `GET /api/products/{id}` | Single product summary |
 | `GET /api/products/{id}/history` | Full price history of one product |
 | `GET /api/changes?source=&drops_only=&limit=` | Recent price changes (old → new, %) |
-| `GET /api/alerts` · `GET /api/runs` · `GET /api/stats` | Alerts, scrape-run stats, KPIs |
+| `GET /api/alerts?limit=` · `GET /api/runs?limit=` · `GET /api/stats` | Alerts, scrape-run stats, KPIs |
 | `GET /export.csv?kind=products\|history` | CSV download |
 | `GET /healthz` | Liveness + last run time |
 | `GET /api/docs` | OpenAPI / Swagger UI |
@@ -274,13 +283,16 @@ price-monitor/
 │   ├── exporters/             # CSV (formula-neutralized), Google Sheets (optional)
 │   ├── pipeline.py            # scrape → validate → store → detect → alert
 │   ├── scheduler.py           # APScheduler job
+│   ├── logging_setup.py       # shared logging configuration
 │   ├── cli.py                 # Typer CLI
 │   └── web/                   # FastAPI app, Jinja templates, CSS, vendored htmx/Chart.js
 ├── demo_shop/                 # standalone FastAPI + vanilla-JS shop (scraping target)
+├── .github/workflows/ci.yml   # lint + unit tests, Playwright integration tests
 ├── scripts/
+│   ├── _servers.py            # start temporary loopback servers for the scripts
 │   ├── seed_demo_history.py   # backfill history with real time-travelled scrape cycles
 │   └── screenshots.py         # README screenshots with headless Playwright
-├── tests/                     # 187 offline pytest tests + saved HTML fixtures
+├── tests/                     # 202 offline pytest tests + saved HTML fixtures
 ├── docs/screenshots/
 ├── Dockerfile · docker-compose.yml · Makefile · pyproject.toml · uv.lock
 ├── CHANGELOG.md · .env.example
@@ -289,10 +301,14 @@ price-monitor/
 ## Testing
 
 ```bash
-make test        # full suite: 187 tests, ~17 s, offline
-make test-fast   # 183 unit tests only (skip Playwright integration)
+make test        # full suite: 202 tests, ~12 s, offline
+make test-fast   # 198 unit tests only (skip Playwright integration)
 make lint        # ruff check + ruff format --check + mypy
 ```
+
+[GitHub Actions](.github/workflows/ci.yml) runs two jobs on pushes and pull requests to `main`:
+`ruff`, `mypy`, and the unit tests in one, and the Playwright integration tests (with Chromium
+installed) in the other.
 
 The suite runs offline:
 
@@ -300,6 +316,7 @@ The suite runs offline:
   instead of live requests.
 - **HTTP** — `respx` mocks for transient retries/backoff, 429/5xx handling, `robots.txt`, and
   Telegram redaction.
+- **Config** — absolute HTTP(S) source URLs and settings errors that hide rejected values.
 - **Demo shop** — API pagination/filtering, "no data in HTML" check, `?at=` validation,
   deterministic price drift, and sale behaviour.
 - **Storage & pipeline** — same-bucket idempotency, backfill reconciliation, exact-Decimal
@@ -309,7 +326,8 @@ The suite runs offline:
 - **Web** — every page and API route via FastAPI's `TestClient`, input-bound `422` checks, and
   HTMX partial responses.
 - **Integration** (`@pytest.mark.integration`) — 4 tests running headless Chromium against the
-  local demo shop on a prebound loopback port; skipped automatically if Chromium is unavailable.
+  local demo shop on a prebound loopback port; skipped automatically if Chromium is unavailable
+  locally (the CI integration job installs Chromium, so they always run there).
 
 ## Design decisions
 
@@ -325,7 +343,7 @@ an alert is first created and alerts are removed if a re-scrape shows the drop r
 requests) with a shared minimum interval between request starts. With `concurrency=2, delay=1s`,
 the scraper never starts more than one request per second. Sources run sequentially within a cycle
 so at most one browser runs at a time. `robots.txt` is checked (`401`/`403` → disallow all,
-`404` → allow all), and Chromium blocks images, fonts, and media.
+other `4xx`/`5xx` or unreachable → allow all), and Chromium blocks images, fonts, and media.
 
 **Retries.** Only transient failures are retried: transport errors, timeouts, and HTTP
 408/425/429/5xx (plus Playwright timeouts). Permanent 4xx responses fail fast. Delays grow
