@@ -19,7 +19,12 @@ COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 # Chromium + its system libraries (needs root, done at build time only).
-RUN playwright install --with-deps chromium \
+# libatomic1 must come first: Playwright's bundled Node driver links against it, and
+# `--with-deps` only installs the browser's libraries, so the driver itself fails without it.
+# `--only-shell`: every launch is headless, so the headless shell is enough (saves ~400 MB).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libatomic1 \
+    && playwright install --with-deps --only-shell chromium \
     && rm -rf /var/lib/apt/lists/*
 
 COPY src ./src

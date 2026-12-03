@@ -3,6 +3,9 @@
 # (Inside containers the apps listen on 0.0.0.0 so Docker can forward to them; that is not
 # reachable from outside the host because of the 127.0.0.1 port binding below.)
 
+# Fixed project name so every checkout/worktree manages the same stack.
+name: price-monitor
+
 x-app: &app
   build: .
   image: price-monitor:latest

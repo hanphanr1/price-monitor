@@ -134,8 +134,15 @@ make docker-up            # = docker compose up -d --build
 
 Three services share one SQLite volume: `demo-shop`, `dashboard` and `scheduler` (scrapes every
 `SCHEDULE_INTERVAL_MINUTES`). Ports are published as `127.0.0.1:PORT:PORT`, so nothing is
-reachable from other machines. The image is `python:3.12-slim` + `playwright install --with-deps
-chromium` and runs as an unprivileged user.
+reachable from other machines. The image is `python:3.12-slim` + `libatomic1` (needed by
+Playwright's Node driver) + `playwright install --with-deps --only-shell chromium` (headless shell
+only, ~1.7 GB image) and runs as an unprivileged user (uid 10001). The compose project is named
+`price-monitor`, so `make docker-down` works from any checkout.
+
+Verified on Docker 29.10 (2026-12-03): image builds, both `/healthz` endpoints return 200, and the
+scheduler's first cycle writes 80 products / 80 history rows to the shared volume; an extra
+`docker compose exec scheduler python -m price_monitor scrape --source demo` in the same bucket
+adds 0 rows (idempotent).
 
 ## Configuration
 
