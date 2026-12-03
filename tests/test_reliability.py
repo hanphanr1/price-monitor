@@ -28,9 +28,10 @@ async def test_fetch_text_retries_transient_errors_then_succeeds() -> None:
     assert route.call_count == 3
 
 
+@pytest.mark.parametrize("status", [408, 425, 429, 501, 599])
 @respx.mock
-async def test_fetch_text_gives_up_after_max_attempts() -> None:
-    route = respx.get(URL).mock(return_value=httpx.Response(429))
+async def test_fetch_text_gives_up_after_max_attempts(status: int) -> None:
+    route = respx.get(URL).mock(return_value=httpx.Response(status))
     async with httpx.AsyncClient() as client:
         with pytest.raises(RetryableHTTPError):
             await fetch_text(client, URL, attempts=3, backoff_base=0, backoff_max=0)

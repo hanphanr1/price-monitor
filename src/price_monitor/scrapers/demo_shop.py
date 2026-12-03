@@ -11,15 +11,15 @@ import asyncio
 import logging
 from datetime import datetime
 from typing import Any
-from urllib.parse import urlencode, urljoin
+from urllib.parse import urlencode, urlsplit
 
-from playwright.async_api import Browser, Page, async_playwright
+from playwright.async_api import Browser, Page, Response, async_playwright
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
 from price_monitor.config import Settings
 from price_monitor.models import utcnow
-from price_monitor.reliability import with_retries
-from price_monitor.scrapers.base import Scraper
+from price_monitor.reliability import is_retryable_status, with_retries
+from price_monitor.scrapers.base import Scraper, resolve_listing_url
 
 logger = logging.getLogger(__name__)
 
@@ -53,16 +53,28 @@ def build_records(
         {
             "external_id": item["external_id"],
             "title": item["title"],
-            "url": urljoin(base, item["href"].split("?")[0]) if item.get("href") else "",
+            "url": resolve_listing_url(base, item["href"].split("?")[0])
+            if item.get("href")
+            else "",
             "price": item["price"],
             "currency": item["currency"],
             "in_stock": item["in_stock"],
-            "image_url": urljoin(base, item["image"]) if item.get("image") else None,
+            "image_url": resolve_listing_url(base, item["image"]) if item.get("image") else None,
             "category": (item.get("category") or "").strip() or None,
             "scraped_at": scraped_at,
         }
         for item in raw
     ]
+
+
+def _is_listing_response(response: Response) -> bool:
+    return urlsplit(response.url).path == "/api/products"
+
+
+def _raise_for_status(status: int) -> None:
+    if status >= 400:
+        error = ConnectionError if is_retryable_status(status) else RuntimeError
+        raise error(f"demo shop returned {status}")
 
 
 class DemoShopScraper(Scraper):
@@ -123,9 +135,9 @@ class DemoShopScraper(Scraper):
     async def _scrape_once(self, browser: Browser) -> list[dict[str, Any]]:
         s = self.settings
         context = await browser.new_context(user_agent=s.user_agent, java_script_enabled=True)
-        context.set_default_timeout(s.browser_timeout_seconds * 1000)
-        page = await context.new_page()
         try:
+            context.set_default_timeout(s.browser_timeout_seconds * 1000)
+            page = await context.new_page()
             # Don't download images/fonts: we only need the DOM. Cheaper and politer.
             await page.route(
                 "**/*",
@@ -135,10 +147,12 @@ class DemoShopScraper(Scraper):
                     else route.continue_()
                 ),
             )
-            response = await page.goto(self.start_url, wait_until="domcontentloaded")
-            if response is None or response.status >= 400:
-                status = response.status if response else "no response"
-                raise ConnectionError(f"demo shop returned {status}")
+            async with page.expect_response(_is_listing_response) as listing:
+                response = await page.goto(self.start_url, wait_until="domcontentloaded")
+                if response is None:
+                    raise ConnectionError("demo shop returned no response")
+                _raise_for_status(response.status)
+            _raise_for_status((await listing.value).status)
             await self._load_all(page)
             raw: list[dict[str, Any]] = await page.evaluate(_EXTRACT_JS)
         finally:
@@ -156,7 +170,9 @@ class DemoShopScraper(Scraper):
             count = await page.locator("article.product-card").count()
             if self.settings.demo_delay_seconds:
                 await asyncio.sleep(self.settings.demo_delay_seconds)  # polite pacing
-            await button.click()
+            async with page.expect_response(_is_listing_response) as listing:
+                await button.click()
+            _raise_for_status((await listing.value).status)
             await page.wait_for_function(
                 "([n]) => document.querySelector('#product-grid').dataset.loading === 'false'"
                 " && document.querySelectorAll('article.product-card').length > n",

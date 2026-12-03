@@ -35,37 +35,28 @@ def process_result(
     )
     for snapshot in result.snapshots:
         bucket = bucket_start(snapshot.scraped_at, settings.history_bucket_minutes)
-        obs = db.record_snapshot(snapshot, bucket=bucket, run_id=run_id)
+        obs = db.record_snapshot(
+            snapshot, bucket=bucket, run_id=run_id, alert_threshold_pct=alert_service.threshold_pct
+        )
         if obs.created:
             summary.history_rows_written += 1
         change = obs.change
         if change is not None and change.change_abs != 0:
             summary.price_changes += 1
-        if alert_service.should_alert(change):
+        if obs.alert_id is not None:
+            summary.alerts += 1
+        if obs.notification_claimed:
             assert change is not None
-            alert_id, created = db.upsert_alert(
-                product_id=obs.product_id,
-                bucket=bucket,
+            message = AlertMessage(
+                title=snapshot.title,
+                source=snapshot.source,
+                url=snapshot.url,
+                currency=snapshot.currency,
                 change=change,
                 threshold_pct=alert_service.threshold_pct,
-                created_at=snapshot.scraped_at,
-                run_id=run_id,
             )
-            summary.alerts += 1
-            if created:  # notify once per (product, bucket), not on every re-run
-                message = AlertMessage(
-                    title=snapshot.title,
-                    source=snapshot.source,
-                    url=snapshot.url,
-                    currency=snapshot.currency,
-                    change=change,
-                    threshold_pct=alert_service.threshold_pct,
-                )
-                if alert_service.notify(message):
-                    db.mark_alert_notified(alert_id)
-        else:
-            # A re-scrape in the same bucket may have reverted the drop - keep alerts consistent.
-            db.delete_alert(obs.product_id, bucket)
+            if alert_service.notify(message):
+                db.mark_bucket_notified(obs.product_id, bucket)
     return summary
 
 

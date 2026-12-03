@@ -13,6 +13,4 @@ def setup_logging(level: str = "INFO") -> None:
     if not root.handlers:
         logging.basicConfig(level=level.upper(), format=_FORMAT)
     root.setLevel(level.upper())
-    # Third-party libraries are noisy at INFO.
-    for noisy in ("httpx", "httpcore", "apscheduler.executors.default"):
-        logging.getLogger(noisy).setLevel(logging.WARNING)
+    logging.getLogger("apscheduler.executors.default").setLevel(logging.WARNING)

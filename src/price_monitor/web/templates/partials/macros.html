@@ -3,7 +3,12 @@
 {%- endmacro %}
 
 {% macro change_pill(pct) -%}
-  <span class="pill {{ pct|change_class }}">{% if pct is not none and pct < 0 %}▼{% elif pct is not none and pct > 0 %}▲{% endif %} {{ pct|pct }}</span>
+  {% set direction = pct|change_class %}
+  {% if direction == "flat" %}
+    <span class="muted">—</span>
+  {% else %}
+    <span class="pill {{ direction }}">{{ "▼" if direction == "down" else "▲" }} {{ pct|pct }}</span>
+  {% endif %}
 {%- endmacro %}
 
 {% macro stock(in_stock) -%}

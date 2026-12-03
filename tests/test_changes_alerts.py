@@ -18,10 +18,10 @@ def test_compute_change_abs_and_pct() -> None:
     assert change.is_drop
 
 
-def test_compute_change_rounds_pct_and_handles_increase() -> None:
+def test_compute_change_keeps_pct_precision_and_handles_increase() -> None:
     change = compute_change(Decimal("3.00"), Decimal("4.00"))
     assert change is not None
-    assert change.change_pct == Decimal("33.33")
+    assert change.change_pct == Decimal("100") / Decimal("3")
     assert not change.is_drop
 
 
@@ -42,6 +42,7 @@ def test_bucket_start_is_epoch_aligned() -> None:
     [
         ("100.00", "85.00", 10, True),  # -15% vs 10% -> alert
         ("100.00", "90.00", 10, True),  # exactly the threshold -> alert ("at least")
+        ("1000.00", "900.01", 10, False),  # -9.999% would display as -10.00%
         ("100.00", "90.01", 10, False),  # -9.99% -> no alert
         ("100.00", "95.00", 10, False),
         ("100.00", "130.00", 10, False),  # increases never alert

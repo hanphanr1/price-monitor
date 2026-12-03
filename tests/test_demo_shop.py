@@ -1,13 +1,18 @@
 from __future__ import annotations
 
+import asyncio
 import re
 from decimal import Decimal
+from unittest.mock import MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
+from playwright.async_api import Browser, BrowserContext, Locator, Page
 
 from demo_shop import catalog
 from demo_shop.app import create_app
+from price_monitor.config import Settings
+from price_monitor.scrapers import DemoShopScraper
 
 
 @pytest.fixture
@@ -87,3 +92,46 @@ def test_robots_and_health(client: TestClient) -> None:
     assert "Allow: /" in client.get("/robots.txt").text
     assert client.get("/healthz").json() == {"status": "ok"}
     assert client.get("/img/AUD-100.svg").headers["content-type"].startswith("image/svg+xml")
+
+
+@pytest.mark.parametrize("path", ["/api/products", "/api/products/AUD-100"])
+@pytest.mark.parametrize("at", ["nan", "inf", "-inf", "1e1000"])
+def test_api_rejects_nonfinite_timestamps(client: TestClient, path: str, at: str) -> None:
+    assert client.get(path, params={"at": at}).status_code == 422
+
+
+@pytest.mark.parametrize("failure", ["navigation", "listing API", "pagination"])
+@pytest.mark.parametrize(("status", "attempts"), [(404, 1), (408, 3), (425, 3), (429, 3), (501, 3)])
+async def test_demo_scraper_only_retries_transient_statuses(
+    settings: Settings, failure: str, status: int, attempts: int
+) -> None:
+    browser = MagicMock(spec=Browser)
+    context = MagicMock(spec=BrowserContext)
+    page = MagicMock(spec=Page)
+    button = MagicMock(spec=Locator)
+    browser.new_context.return_value = context
+    context.new_page.return_value = page
+    page.goto.return_value.status = status if failure == "navigation" else 200
+    page.locator.return_value = button
+    page.evaluate.return_value = []
+    button.is_visible.return_value = failure == "pagination"
+    button.get_attribute.return_value = None
+    button.count.return_value = 0
+
+    def response_event(code: int) -> MagicMock:
+        event = MagicMock()
+        response = asyncio.get_running_loop().create_future()
+        response.set_result(MagicMock(status=code))
+        event.__aenter__.return_value.value = response
+        return event
+
+    if failure == "pagination":
+        page.expect_response.side_effect = [response_event(200), response_event(status)] * attempts
+    else:
+        page.expect_response.return_value = response_event(status)
+
+    with pytest.raises((ConnectionError, RuntimeError), match=str(status)):
+        await DemoShopScraper(settings, browser=browser).scrape()
+
+    assert page.goto.await_count == attempts
+    assert context.close.await_count == attempts

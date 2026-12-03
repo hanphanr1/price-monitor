@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Callable
 from datetime import timedelta
 from decimal import Decimal
+
+import pytest
 
 from price_monitor.changes import bucket_start
 from price_monitor.models import ProductSnapshot, RunSummary
@@ -122,3 +125,85 @@ def test_run_bookkeeping(db: Database) -> None:
     assert runs[0]["status"] == "success"
     assert runs[0]["items_scraped"] == 20
     assert db.stats()["last_run"]["id"] == run_id
+
+
+def test_backfill_updates_only_the_immediately_following_bucket(
+    db: Database, make_snapshot: Snap
+) -> None:
+    middle = T0 + timedelta(minutes=5)
+    later = T0 + timedelta(minutes=15)
+    last = T0 + timedelta(minutes=20)
+    db.record_snapshot(make_snapshot(), bucket=T0)
+    obs = db.record_snapshot(make_snapshot(price="80.00", scraped_at=later), bucket=later)
+    db.record_snapshot(make_snapshot(price="90.00", scraped_at=last), bucket=last)
+    last_before = db.price_history(obs.product_id)[-1]
+
+    db.record_snapshot(make_snapshot(price="125.00", scraped_at=middle), bucket=middle)
+
+    history = db.price_history(obs.product_id)
+    successor = history[2]
+    assert successor["bucket_start"] == later.isoformat()
+    assert successor["prev_price"] == "125.00"
+    assert successor["change_abs"] == "-45.00"
+    assert successor["change_pct"] == -36.0
+    assert history[-1] == last_before
+
+
+def test_successor_alert_failure_rolls_back_backfill(db: Database, make_snapshot: Snap) -> None:
+    later = T0 + timedelta(minutes=5)
+    first = db.record_snapshot(make_snapshot(), bucket=T0)
+    db.record_snapshot(
+        make_snapshot(price="80.00", scraped_at=later), bucket=later, alert_threshold_pct=10
+    )
+    before = db.price_history(first.product_id)
+    alerts_before = db.list_alerts()
+    with db.connect() as conn:
+        conn.execute(
+            """CREATE TRIGGER fail_successor_alert BEFORE UPDATE OF old_price ON alerts
+               WHEN NEW.old_price = '125.00'
+               BEGIN SELECT RAISE(ABORT, 'successor alert update failed'); END"""
+        )
+
+    with pytest.raises(sqlite3.IntegrityError, match="successor alert update failed"):
+        db.record_snapshot(make_snapshot(price="125.00"), bucket=T0)
+
+    assert db.price_history(first.product_id) == before
+    assert db.list_alerts() == alerts_before
+
+
+def test_recreation_preserves_delivery_from_older_alert_rows(
+    db: Database, make_snapshot: Snap
+) -> None:
+    later = T0 + timedelta(minutes=5)
+    db.record_snapshot(make_snapshot(), bucket=T0)
+    drop = make_snapshot(price="80.00", scraped_at=later)
+    original = db.record_snapshot(drop, bucket=later)
+    assert original.change is not None
+    alert_id, _ = db.upsert_alert(
+        product_id=original.product_id,
+        bucket=later,
+        change=original.change,
+        threshold_pct=10,
+        created_at=later,
+    )
+    with db.connect() as conn:
+        conn.execute("UPDATE alerts SET notified=1 WHERE id=?", (alert_id,))
+
+    db.record_snapshot(make_snapshot(scraped_at=later), bucket=later, alert_threshold_pct=10)
+    restored = db.record_snapshot(drop, bucket=later, alert_threshold_pct=10)
+
+    assert not restored.notification_claimed
+    assert db.list_alerts()[0]["notified"] == 1
+
+
+def test_backfill_persists_half_up_percentage_in_history_and_alert(
+    db: Database, make_snapshot: Snap
+) -> None:
+    later = T0 + timedelta(minutes=5)
+    latest = make_snapshot(price="719.00", scraped_at=later)
+    obs = db.record_snapshot(latest, bucket=later, alert_threshold_pct=10)
+
+    db.record_snapshot(make_snapshot(price="800.00"), bucket=T0, alert_threshold_pct=10)
+
+    assert db.price_history(obs.product_id)[-1]["change_pct"] == -10.13
+    assert db.list_alerts()[0]["change_pct"] == -10.13

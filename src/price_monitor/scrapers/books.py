@@ -6,7 +6,6 @@ import asyncio
 import logging
 from datetime import datetime
 from typing import Any
-from urllib.parse import urljoin
 
 import httpx
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
@@ -14,7 +13,7 @@ from selectolax.lexbor import LexborNode as Node
 
 from price_monitor.models import utcnow
 from price_monitor.reliability import RateLimiter, RobotsPolicy, fetch_text
-from price_monitor.scrapers.base import Scraper
+from price_monitor.scrapers.base import Scraper, resolve_listing_url
 
 logger = logging.getLogger(__name__)
 
@@ -58,12 +57,12 @@ def parse_listing(
             {
                 "external_id": _external_id_from_href(href) if href else "",
                 "title": title or "",
-                "url": urljoin(page_url, href) if href else "",
+                "url": resolve_listing_url(page_url, href) if href else "",
                 "price": _text(pod.css_first("p.price_color")),
                 "currency": "GBP",
                 "in_stock": "in stock" in availability and "out of stock" not in availability,
                 "rating": rating,
-                "image_url": urljoin(page_url, img_src) if img_src else None,
+                "image_url": resolve_listing_url(page_url, img_src) if img_src else None,
                 "scraped_at": scraped_at,
             }
         )

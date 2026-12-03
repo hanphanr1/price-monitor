@@ -5,8 +5,9 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, localcontext
 
+from price_monitor.changes import round_change_pct
 from price_monitor.models import PriceChange
 from price_monitor.notifications import Notifier
 
@@ -24,18 +25,24 @@ class AlertMessage:
 
     def render(self) -> str:
         c = self.change
+        pct = round_change_pct(c.change_pct)
         return (
-            f"Price drop {c.change_pct}% on [{self.source}] {self.title}: "
+            f"Price drop {pct}% on [{self.source}] {self.title}: "
             f"{c.old_price} -> {c.new_price} {self.currency} "
             f"(threshold {self.threshold_pct:g}%)\n{self.url}"
         )
 
 
 def should_alert(change: PriceChange | None, threshold_pct: float) -> bool:
-    """True when the price dropped by **at least** ``threshold_pct`` percent."""
+    """True when the exact percentage drop is at least ``threshold_pct``.
+
+    Cross-multiply the Decimal amounts so neither division nor display rounding affects
+    the inclusive threshold.
+    """
     if change is None or not change.is_drop:
         return False
-    return -change.change_pct >= Decimal(str(threshold_pct))
+    with localcontext(prec=32):  # enough for a 12-digit price times a float-derived threshold
+        return -change.change_abs * 100 >= change.old_price * Decimal(str(threshold_pct))
 
 
 class AlertService:

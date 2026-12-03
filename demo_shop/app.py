@@ -14,6 +14,7 @@ from typing import Annotated
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
+from pydantic import FiniteFloat
 
 from demo_shop.catalog import (
     CATALOG,
@@ -24,6 +25,9 @@ from demo_shop.catalog import (
 )
 
 STATIC_DIR = Path(__file__).parent / "static"
+PriceTimestamp = Annotated[
+    FiniteFloat | None, Query(description="Unix timestamp to price at (time travel for demos)")
+]
 
 
 def create_app(*, api_delay_ms: int | None = None, bucket_seconds: int | None = None) -> FastAPI:
@@ -77,9 +81,7 @@ def create_app(*, api_delay_ms: int | None = None, bucket_seconds: int | None = 
         page: Annotated[int, Query(ge=1)] = 1,
         per_page: Annotated[int, Query(ge=1, le=50)] = 8,
         category: str | None = None,
-        at: Annotated[
-            float | None, Query(description="Unix timestamp to price at (time travel for demos)")
-        ] = None,
+        at: PriceTimestamp = None,
     ) -> JSONResponse:
         await _slow_backend()
         bucket = now_bucket(bucket_s, at)
@@ -100,7 +102,7 @@ def create_app(*, api_delay_ms: int | None = None, bucket_seconds: int | None = 
         )
 
     @app.get("/api/products/{sku}")
-    async def get_product(sku: str, at: float | None = None) -> JSONResponse:
+    async def get_product(sku: str, at: PriceTimestamp = None) -> JSONResponse:
         await _slow_backend()
         item = CATALOG_BY_SKU.get(sku)
         if item is None:

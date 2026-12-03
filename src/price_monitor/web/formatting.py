@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 
+from price_monitor.changes import round_change_pct
+
 CURRENCY_SYMBOLS = {"GBP": "£", "USD": "$", "EUR": "€"}
 
 
@@ -23,14 +25,13 @@ def money(value: object, currency: str = "") -> str:
 def pct(value: object) -> str:
     if value is None or value == "":
         return "—"
-    number = float(value)  # type: ignore[arg-type]
-    return f"{number:+.2f}%"
+    return f"{round_change_pct(str(value)):+.2f}%"
 
 
 def change_class(value: object) -> str:
     if value is None or value == "":
         return "flat"
-    number = float(value)  # type: ignore[arg-type]
+    number = round_change_pct(str(value))
     return "down" if number < 0 else "up" if number > 0 else "flat"
 
 

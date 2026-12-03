@@ -202,7 +202,7 @@ def create_app(settings: Settings | None = None, db: Database | None = None) -> 
         q: Annotated[str | None, Query(max_length=200)] = None,
         source: str | None = None,
         limit: Annotated[int, Query(ge=1, le=1000)] = 500,
-        offset: Annotated[int, Query(ge=0)] = 0,
+        offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
     ) -> list[ProductOut]:
         rows = db.list_products(query=q, source=source, limit=limit, offset=offset)
         return [_product_out(p) for p in rows]

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import logging
+import traceback
 
 import httpx
 import pytest
@@ -8,6 +10,7 @@ import respx
 from pydantic import SecretStr
 
 from price_monitor.config import Settings
+from price_monitor.logging_setup import setup_logging
 from price_monitor.notifications import TelegramNotifier, build_notifiers
 
 
@@ -58,3 +61,55 @@ def test_token_is_secret_in_settings_repr(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:super-secret")
     settings = Settings(_env_file=None)  # type: ignore[call-arg]
     assert "super-secret" not in repr(settings)
+
+
+def test_telegram_request_url_is_private_with_httpx_info_logging(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    token = "telegram-test-token"
+    http_logger = logging.getLogger("httpx")
+    transport_logger = logging.getLogger("httpcore.http11")
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        transport_logger.debug("request path %r", request.url.raw_path)
+        return httpx.Response(200, json={"ok": True})
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(handle)) as client,
+        caplog.at_level(logging.INFO, "httpx"),
+        caplog.at_level(logging.DEBUG, "httpcore"),
+    ):
+        TelegramNotifier(token, "42", client=client).send("hi")
+        client.get("https://books.toscrape.com/catalogue/")
+        assert http_logger.level == logging.INFO
+        assert logging.getLogger("httpcore").level == logging.DEBUG
+
+    assert token not in caplog.text
+    assert "HTTP Request: POST https://api.telegram.org/bot[redacted]/sendMessage" in caplog.text
+    assert "request path b'/bot[redacted]/sendMessage'" in caplog.text
+    assert "HTTP Request: GET https://books.toscrape.com/catalogue/" in caplog.text
+
+
+def test_setup_logging_preserves_http_client_log_levels(caplog: pytest.LogCaptureFixture) -> None:
+    with (
+        caplog.at_level(logging.WARNING),
+        caplog.at_level(logging.INFO, "httpx"),
+        caplog.at_level(logging.DEBUG, "httpcore"),
+    ):
+        setup_logging()
+        assert logging.getLogger("httpx").level == logging.INFO
+        assert logging.getLogger("httpcore").level == logging.DEBUG
+
+
+def test_telegram_transport_failure_keeps_request_url_private() -> None:
+    token = "telegram-test-token"
+
+    def fail(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError(f"Cannot connect to {request.url}", request=request)
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(fail)) as client,
+        pytest.raises(RuntimeError, match="Telegram request failed") as exc_info,
+    ):
+        TelegramNotifier(token, "42", client=client).send("hi")
+    assert token not in "".join(traceback.format_exception(exc_info.value))

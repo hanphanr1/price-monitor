@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+import stat
 from pathlib import Path
 
 import pytest
@@ -87,3 +89,110 @@ def test_cli_export_sheets_disabled(cli_env: Path) -> None:
     result = runner.invoke(cli.app, ["export-sheets"])
     assert result.exit_code == 0
     assert "disabled" in result.output
+
+
+@pytest.mark.parametrize("suffix", ["", "-wal", "-shm"])
+@pytest.mark.parametrize("symlink", [False, True])
+def test_cli_export_protects_database_files(
+    cli_env: Path, tmp_path: Path, suffix: str, symlink: bool
+) -> None:
+    assert runner.invoke(cli.app, ["init-db"]).exit_code == 0
+    db_before = cli_env.read_bytes()
+    target = cli_env.with_name(cli_env.name + suffix)
+    output = target
+    if symlink:
+        output = tmp_path / "prices.csv"
+        output.symlink_to(target)
+
+    result = runner.invoke(cli.app, ["export-csv", "--output", str(output)])
+
+    assert result.exit_code == 2
+    assert "database" in result.output
+    assert cli_env.read_bytes() == db_before
+    if suffix:
+        assert not target.exists()
+
+
+def test_cli_export_failure_keeps_existing_file(
+    cli_env: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    output = tmp_path / "prices.csv"
+    output.write_text("previous export\n")
+
+    def broken_writer(db, stream):
+        stream.write("partial export\n")
+        assert output.read_text() == "previous export\n"
+        raise OSError("write failed")
+
+    monkeypatch.setattr("price_monitor.exporters.export_products_csv", broken_writer)
+
+    result = runner.invoke(cli.app, ["export-csv", "--output", str(output)])
+
+    assert isinstance(result.exception, OSError)
+    assert output.read_text() == "previous export\n"
+    assert set(tmp_path.iterdir()) == {cli_env, output}
+
+
+@pytest.mark.parametrize("exists", [False, True])
+def test_cli_export_sets_new_file_mode_and_preserves_existing_mode(
+    cli_env: Path, tmp_path: Path, exists: bool
+) -> None:
+    output = tmp_path / "prices.csv"
+    if exists:
+        output.write_text("previous export")
+        output.chmod(0o664)
+    previous_umask = os.umask(0o027)
+    try:
+        result = runner.invoke(cli.app, ["export-csv", "--output", str(output)])
+    finally:
+        os.umask(previous_umask)
+
+    assert result.exit_code == 0, result.output
+    assert stat.S_IMODE(output.stat().st_mode) == (0o664 if exists else 0o644)
+
+
+def test_cli_export_rejects_fifo_without_replacing_it(cli_env: Path, tmp_path: Path) -> None:
+    output = tmp_path / "prices.pipe"
+    os.mkfifo(output)
+
+    result = runner.invoke(cli.app, ["export-csv", "--output", str(output)])
+
+    assert result.exit_code == 2
+    assert "regular file" in result.output
+    assert stat.S_ISFIFO(output.stat().st_mode)
+
+
+def test_cli_export_rejects_pipe_file_descriptor(cli_env: Path) -> None:
+    if not Path("/proc/self/fd").is_dir():
+        pytest.skip("requires Linux procfs descriptors")
+    read_fd, write_fd = os.pipe()
+    try:
+        result = runner.invoke(cli.app, ["export-csv", "-o", f"/proc/self/fd/{write_fd}"])
+    finally:
+        os.close(write_fd)
+        os.close(read_fd)
+
+    assert result.exit_code == 2
+    assert "regular file" in result.output
+
+
+def test_cli_export_keeps_setgid_on_staging_directory(
+    cli_env: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from price_monitor.exporters import export_products_csv
+
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    shared.chmod(0o2775)
+    output = shared / "prices.csv"
+
+    def check_staging(db, stream):
+        staging = Path(stream.name).parent
+        assert staging.stat().st_mode & stat.S_ISGID
+        return export_products_csv(db, stream)
+
+    monkeypatch.setattr("price_monitor.exporters.export_products_csv", check_staging)
+    result = runner.invoke(cli.app, ["export-csv", "--output", str(output)])
+
+    assert result.exit_code == 0, result.exception
+    assert output.stat().st_gid == shared.stat().st_gid

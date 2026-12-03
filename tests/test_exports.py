@@ -107,3 +107,28 @@ def test_gsheets_enabled_writes_rows_with_mocked_client(
     values = worksheet.update.call_args.args[0]
     assert values[0] == PRODUCT_COLUMNS
     assert len(values) == 3
+
+
+@pytest.mark.parametrize("prefix", ["=", "+", "-", "@", "\t", "\r"])
+def test_csv_neutralizes_text_cells_and_preserves_numeric_cells(
+    populated: Database, prefix: str
+) -> None:
+    value = prefix + "1+1"
+    # Existing databases can contain leading controls that current snapshots would strip.
+    with populated.connect() as conn:
+        conn.execute(
+            "UPDATE products SET external_id=?, title=?, category=? WHERE external_id='SKU-1'",
+            (value, value, value),
+        )
+
+    for writer in (export_products_csv, export_history_csv):
+        buffer = io.StringIO(newline="")
+        writer(populated, buffer)
+        rows = list(csv.DictReader(io.StringIO(buffer.getvalue(), newline="")))
+        row = next(r for r in rows if r["source"] == "demo" and r["change_pct"])
+        assert row["title"] == row["external_id"] == "'" + value
+        assert row["change_pct"] == "-12.00"
+        if writer is export_products_csv:
+            assert row["category"] == "'" + value
+        else:
+            assert row["change_abs"] == "-12.00"

@@ -23,7 +23,10 @@ logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
-RETRYABLE_STATUS = frozenset({408, 425, 429, 500, 502, 503, 504})
+
+def is_retryable_status(status: int) -> bool:
+    """Return whether an HTTP status represents a transient failure."""
+    return status in (408, 425, 429) or 500 <= status <= 599
 
 
 class RetryableHTTPError(Exception):
@@ -127,7 +130,7 @@ async def fetch_text(
         else:
             async with limiter:
                 response = await client.get(url)
-        if response.status_code in RETRYABLE_STATUS:
+        if is_retryable_status(response.status_code):
             raise RetryableHTTPError(response)
         response.raise_for_status()
         return response.text

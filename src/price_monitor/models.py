@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Annotated
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
+
+logger = logging.getLogger(__name__)
 
 _TWO_PLACES = Decimal("0.01")
 _NUMBER_RE = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
+_GROUPED_INTEGER_RE = re.compile(r"\d{1,3}(?:,\d{3})+")
 
 
 def utcnow() -> datetime:
@@ -20,7 +25,7 @@ def utcnow() -> datetime:
 def parse_price(value: object) -> Decimal:
     """Parse ``"£51.77"``, ``"$1,299.00"``, ``51.77`` or ``Decimal`` into a 2-dp ``Decimal``.
 
-    Raises ``ValueError`` for anything that does not contain exactly one number.
+    Raises ``ValueError`` for invalid prices, including incorrectly grouped commas.
     """
     if isinstance(value, bool):  # bool is an int subclass - never a price
         raise ValueError("boolean is not a price")
@@ -32,15 +37,22 @@ def parse_price(value: object) -> Decimal:
         matches = _NUMBER_RE.findall(value.replace("\xa0", " "))
         if len(matches) != 1:
             raise ValueError(f"cannot parse price from {value!r}")
+        raw_number = matches[0]
+        integer = raw_number.lstrip("-").partition(".")[0]
+        if "," in integer and not _GROUPED_INTEGER_RE.fullmatch(integer):
+            raise ValueError("invalid thousands grouping in price")
         try:
-            number = Decimal(matches[0].replace(",", ""))
+            number = Decimal(raw_number.replace(",", ""))
         except InvalidOperation as exc:  # pragma: no cover - regex guards this
             raise ValueError(f"cannot parse price from {value!r}") from exc
     else:
         raise ValueError(f"unsupported price type {type(value).__name__}")
     if not number.is_finite():
         raise ValueError("price must be finite")
-    return number.quantize(_TWO_PLACES, rounding=ROUND_HALF_UP)
+    try:
+        return number.quantize(_TWO_PLACES, rounding=ROUND_HALF_UP)
+    except InvalidOperation as exc:
+        raise ValueError("price is too large") from exc
 
 
 def ensure_utc(value: datetime) -> datetime:
@@ -48,6 +60,21 @@ def ensure_utc(value: datetime) -> datetime:
     if value.tzinfo is None:
         return value.replace(tzinfo=UTC)
     return value.astimezone(UTC)
+
+
+def has_invalid_url_characters(value: str) -> bool:
+    return any(char.isspace() or ord(char) < 32 or char == "\x7f" for char in value)
+
+
+def _validate_http_url(value: str) -> str:
+    if has_invalid_url_characters(value):
+        raise ValueError("URL contains whitespace or control characters")
+    parts = urlsplit(value)
+    # Accessing .port validates it: urlsplit itself accepts invalid port strings.
+    _ = parts.port
+    if parts.scheme not in {"http", "https"} or not parts.hostname:
+        raise ValueError("expected an absolute HTTP(S) URL")
+    return value
 
 
 class ProductSnapshot(BaseModel):
@@ -66,6 +93,28 @@ class ProductSnapshot(BaseModel):
     image_url: str | None = None
     category: str | None = None
     rating: Annotated[int | None, Field(ge=0, le=5)] = None
+
+    @field_validator("url")
+    @classmethod
+    def _validate_url(cls, value: str) -> str:
+        return _validate_http_url(value)
+
+    @field_validator("image_url", mode="before")
+    @classmethod
+    def _validate_image_url(cls, value: object, info: ValidationInfo) -> str | None:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            try:
+                return _validate_http_url(value)
+            except ValueError:
+                pass
+        logger.warning(
+            "ignoring invalid image_url for %r/%r",
+            info.data.get("source"),
+            info.data.get("external_id"),
+        )
+        return None
 
     @field_validator("price", mode="before")
     @classmethod

@@ -61,6 +61,9 @@ def test_snapshot_converts_timezones_to_utc() -> None:
     [
         ("price", "-4.00"),
         ("price", "0"),
+        ("price", Decimal("1e30")),
+        ("price", Decimal("NaN")),
+        ("price", "£1,99"),
         ("title", "   "),
         ("url", "javascript:alert(1)"),
         ("currency", "pounds"),

@@ -6,8 +6,8 @@ Idempotency rule
 default 5 min, epoch aligned) enforced by ``UNIQUE(product_id, bucket_start)``. Re-scraping inside
 the same bucket - a retried job, a manual run right after a scheduled one - *updates* that row
 (``INSERT ... ON CONFLICT DO UPDATE``, last observation wins) instead of adding a duplicate.
-Each row stores ``prev_price`` = the price from the latest *earlier* bucket, so price changes are
-computed once at write time and are stable across re-runs. ``alerts`` follow the same key.
+Each row stores ``prev_price`` from the latest *earlier* bucket. Backfills also update the
+immediately following bucket. ``alerts`` follow the same key.
 """
 
 from __future__ import annotations
@@ -21,7 +21,8 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from price_monitor.changes import compute_change
+from price_monitor.alerts import should_alert
+from price_monitor.changes import compute_change, round_change_pct
 from price_monitor.models import PriceChange, ProductSnapshot, RunSummary, ensure_utc
 
 SCHEMA = """
@@ -86,6 +87,14 @@ CREATE TABLE IF NOT EXISTS alerts (
     UNIQUE (product_id, bucket_start)
 );
 CREATE INDEX IF NOT EXISTS ix_alerts_created ON alerts (created_at);
+
+-- An alert may disappear or reappear as prices are corrected. Delivery belongs to the bucket.
+CREATE TABLE IF NOT EXISTS alert_notifications (
+    product_id   INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    bucket_start TEXT    NOT NULL,
+    delivered    INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (product_id, bucket_start)
+);
 """
 
 
@@ -103,6 +112,8 @@ class ObservationResult:
     history_id: int
     created: bool  # False when an existing row for the same bucket was updated
     change: PriceChange | None
+    alert_id: int | None = None
+    notification_claimed: bool = False
 
 
 class Database:
@@ -164,9 +175,18 @@ class Database:
 
     # ------------------------------------------------------------------ writes
     def record_snapshot(
-        self, snapshot: ProductSnapshot, *, bucket: datetime, run_id: int | None = None
+        self,
+        snapshot: ProductSnapshot,
+        *,
+        bucket: datetime,
+        run_id: int | None = None,
+        alert_threshold_pct: float | None = None,
     ) -> ObservationResult:
-        """Upsert the product and its history row for ``bucket`` in one transaction."""
+        """Upsert history, correct the successor, and reconcile alerts in one transaction.
+
+        A threshold enables alert evaluation for both buckets. Without one, an existing successor
+        alert is re-evaluated at its stored threshold. Return alert metadata for the written bucket.
+        """
         scraped = _ts(snapshot.scraped_at)
         bucket_s = _ts(bucket)
         with self.connect() as conn:
@@ -230,11 +250,86 @@ class Database:
                     str(snapshot.price),
                     str(change.old_price) if change else None,
                     str(change.change_abs) if change else None,
-                    float(change.change_pct) if change else None,
+                    float(round_change_pct(change.change_pct)) if change else None,
                     int(snapshot.in_stock),
                 ),
             ).fetchone()
-        return ObservationResult(product_id, int(hist["id"]), existed is None, change)
+            alert_id, notification_claimed = None, False
+            if alert_threshold_pct is not None:
+                alert_id, alert_created = self._reconcile_alert(
+                    conn, product_id, bucket_s, change, alert_threshold_pct, scraped, run_id
+                )
+                if alert_created:
+                    claim = conn.execute(
+                        """INSERT INTO alert_notifications (product_id, bucket_start)
+                           VALUES (?, ?) ON CONFLICT (product_id, bucket_start) DO NOTHING""",
+                        (product_id, bucket_s),
+                    )
+                    notification_claimed = claim.rowcount == 1
+            self._update_successor(conn, product_id, bucket_s, snapshot.price, alert_threshold_pct)
+        return ObservationResult(
+            product_id, int(hist["id"]), existed is None, change, alert_id, notification_claimed
+        )
+
+    def _update_successor(
+        self,
+        conn: sqlite3.Connection,
+        product_id: int,
+        bucket: str,
+        price: Decimal,
+        alert_threshold_pct: float | None,
+    ) -> None:
+        successor = conn.execute(
+            """SELECT h.id, h.bucket_start, h.price, h.scraped_at, h.run_id, a.threshold_pct
+               FROM price_history h LEFT JOIN alerts a
+                   ON a.product_id=h.product_id AND a.bucket_start=h.bucket_start
+               WHERE h.product_id=? AND h.bucket_start > ? ORDER BY h.bucket_start LIMIT 1""",
+            (product_id, bucket),
+        ).fetchone()
+        if successor is None:
+            return
+
+        change = compute_change(price, Decimal(successor["price"]))
+        assert change is not None  # snapshot prices are positive
+        conn.execute(
+            "UPDATE price_history SET prev_price=?, change_abs=?, change_pct=? WHERE id=?",
+            (
+                str(price),
+                str(change.change_abs),
+                float(round_change_pct(change.change_pct)),
+                successor["id"],
+            ),
+        )
+        threshold = (
+            alert_threshold_pct if alert_threshold_pct is not None else successor["threshold_pct"]
+        )
+        if threshold is not None:
+            self._reconcile_alert(
+                conn,
+                product_id,
+                successor["bucket_start"],
+                change,
+                threshold,
+                successor["scraped_at"],
+                successor["run_id"],
+            )
+
+    def _reconcile_alert(
+        self,
+        conn: sqlite3.Connection,
+        product_id: int,
+        bucket: str,
+        change: PriceChange | None,
+        threshold_pct: float,
+        created_at: str,
+        run_id: int | None,
+    ) -> tuple[int | None, bool]:
+        if change is None or not should_alert(change, threshold_pct):
+            self._delete_alert(conn, product_id, bucket)
+            return None, False
+        return self._upsert_alert(
+            conn, product_id, bucket, change, threshold_pct, created_at, run_id
+        )
 
     def upsert_alert(
         self,
@@ -248,42 +343,91 @@ class Database:
     ) -> tuple[int, bool]:
         """Insert (or refresh) the alert for ``(product, bucket)``. Returns ``(id, created)``."""
         with self.connect() as conn:
-            existed = conn.execute(
-                "SELECT id FROM alerts WHERE product_id=? AND bucket_start=?",
-                (product_id, _ts(bucket)),
-            ).fetchone()
-            row = conn.execute(
-                """INSERT INTO alerts (product_id, run_id, bucket_start, created_at, old_price,
-                       new_price, change_pct, threshold_pct)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                   ON CONFLICT (product_id, bucket_start) DO UPDATE SET
-                       run_id=excluded.run_id, old_price=excluded.old_price,
-                       new_price=excluded.new_price, change_pct=excluded.change_pct,
-                       threshold_pct=excluded.threshold_pct
-                   RETURNING id""",
-                (
-                    product_id,
-                    run_id,
-                    _ts(bucket),
-                    _ts(created_at),
-                    str(change.old_price),
-                    str(change.new_price),
-                    float(change.change_pct),
-                    threshold_pct,
-                ),
-            ).fetchone()
+            return self._upsert_alert(
+                conn, product_id, _ts(bucket), change, threshold_pct, _ts(created_at), run_id
+            )
+
+    @staticmethod
+    def _upsert_alert(
+        conn: sqlite3.Connection,
+        product_id: int,
+        bucket: str,
+        change: PriceChange,
+        threshold_pct: float,
+        created_at: str,
+        run_id: int | None,
+    ) -> tuple[int, bool]:
+        existed = conn.execute(
+            "SELECT id FROM alerts WHERE product_id=? AND bucket_start=?",
+            (product_id, bucket),
+        ).fetchone()
+        delivery = conn.execute(
+            "SELECT delivered FROM alert_notifications WHERE product_id=? AND bucket_start=?",
+            (product_id, bucket),
+        ).fetchone()
+        row = conn.execute(
+            """INSERT INTO alerts (product_id, run_id, bucket_start, created_at, old_price,
+                   new_price, change_pct, threshold_pct, notified)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT (product_id, bucket_start) DO UPDATE SET
+                   run_id=excluded.run_id, old_price=excluded.old_price,
+                   new_price=excluded.new_price, change_pct=excluded.change_pct,
+                   threshold_pct=excluded.threshold_pct
+               RETURNING id""",
+            (
+                product_id,
+                run_id,
+                bucket,
+                created_at,
+                str(change.old_price),
+                str(change.new_price),
+                float(round_change_pct(change.change_pct)),
+                threshold_pct,
+                delivery["delivered"] if delivery else 0,
+            ),
+        ).fetchone()
         return int(row["id"]), existed is None
 
     def delete_alert(self, product_id: int, bucket: datetime) -> None:
         with self.connect() as conn:
-            conn.execute(
-                "DELETE FROM alerts WHERE product_id=? AND bucket_start=?",
-                (product_id, _ts(bucket)),
-            )
+            self._delete_alert(conn, product_id, _ts(bucket))
+
+    @staticmethod
+    def _delete_alert(conn: sqlite3.Connection, product_id: int, bucket: str) -> None:
+        deleted = conn.execute(
+            "DELETE FROM alerts WHERE product_id=? AND bucket_start=? RETURNING notified",
+            (product_id, bucket),
+        ).fetchone()
+        if deleted and deleted["notified"]:
+            # Alerts from before the delivery table still carry their delivery state.
+            Database._remember_delivery(conn, product_id, bucket)
+
+    @staticmethod
+    def _remember_delivery(conn: sqlite3.Connection, product_id: int, bucket: str) -> None:
+        conn.execute(
+            """INSERT INTO alert_notifications (product_id, bucket_start, delivered)
+               VALUES (?, ?, 1) ON CONFLICT (product_id, bucket_start) DO UPDATE SET delivered=1""",
+            (product_id, bucket),
+        )
 
     def mark_alert_notified(self, alert_id: int) -> None:
         with self.connect() as conn:
-            conn.execute("UPDATE alerts SET notified=1 WHERE id=?", (alert_id,))
+            row = conn.execute(
+                "UPDATE alerts SET notified=1 WHERE id=? RETURNING product_id, bucket_start",
+                (alert_id,),
+            ).fetchone()
+            if row:
+                self._remember_delivery(conn, row["product_id"], row["bucket_start"])
+
+    def mark_bucket_notified(self, product_id: int, bucket: datetime) -> None:
+        """Record delivery even if the alert row changed while the message was in flight."""
+        bucket_s = _ts(bucket)
+        with self.connect() as conn:
+            self._remember_delivery(conn, product_id, bucket_s)
+            conn.execute(
+                "UPDATE alerts SET notified=1 WHERE product_id=? AND bucket_start=?",
+                (product_id, bucket_s),
+            )
 
     # ------------------------------------------------------------------ reads
     _PRODUCT_COLUMNS = """

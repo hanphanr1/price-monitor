@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import sys
+from contextlib import suppress
 from enum import StrEnum
 from pathlib import Path
+from stat import S_IMODE, S_ISGID, S_ISREG
+from tempfile import TemporaryDirectory
 from typing import Annotated
 
 import typer
@@ -147,15 +150,45 @@ def export_csv(
 
     settings = _settings()
     db = Database(settings.database_path)
+    destination = None
+    existing_mode = None
+    if output is not None and str(output) != "-":
+        # Inspect the original path before resolve() can turn descriptor links into pipe:[N].
+        with suppress(FileNotFoundError):
+            existing_mode = output.stat().st_mode
+        if existing_mode is not None and not S_ISREG(existing_mode):
+            raise typer.BadParameter(
+                "CSV output must be a regular file. Use '-' for stdout.", param_hint="--output"
+            )
+        destination = output.resolve()
+        protected = {
+            Path(f"{path}{suffix}").resolve()
+            for path in (db.path, db.path.resolve())
+            for suffix in ("", "-wal", "-shm")
+        }
+        if destination in protected:
+            raise typer.BadParameter(
+                "CSV output cannot overwrite the database or its sidecar files.",
+                param_hint="--output",
+            )
+
     db.init_schema()
     writer = export_history_csv if kind is ExportKind.history else export_products_csv
-    if output is None or str(output) == "-":
-        count = writer(db, sys.stdout)
-    else:
-        output.parent.mkdir(parents=True, exist_ok=True)
-        with output.open("w", newline="", encoding="utf-8") as fh:
+    if destination is None:
+        writer(db, sys.stdout)
+        return
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    # Keep the staging file private until it is ready and inherit a shared directory's group.
+    with TemporaryDirectory(dir=destination.parent) as directory:
+        staging_dir = Path(directory)
+        staging_dir.chmod(0o700 | (staging_dir.stat().st_mode & S_ISGID))
+        temp_path = staging_dir / "export.csv"
+        with temp_path.open("x", newline="", encoding="utf-8") as fh:
             count = writer(db, fh)
-        typer.secho(f"Wrote {count} rows to {output}", fg=typer.colors.GREEN, err=True)
+        temp_path.chmod(0o644 if existing_mode is None else S_IMODE(existing_mode))
+        temp_path.replace(destination)
+    typer.secho(f"Wrote {count} rows to {output}", fg=typer.colors.GREEN, err=True)
 
 
 @app.command("export-sheets")

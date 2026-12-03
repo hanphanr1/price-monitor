@@ -34,7 +34,7 @@
         <td class="muted">{{ h.bucket_start|datetime }}</td>
         <td class="num strong">{{ h.price|money(product.currency) }}</td>
         <td class="num muted">{{ h.prev_price|money(product.currency) }}</td>
-        <td class="num">{% if h.change_pct is not none and h.change_pct != 0 %}{{ change_pill(h.change_pct) }}{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td class="num">{{ change_pill(h.change_pct) }}</td>
         <td>{{ stock(h.in_stock) }}</td>
       </tr>
     {% endfor %}

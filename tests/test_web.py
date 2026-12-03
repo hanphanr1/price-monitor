@@ -119,6 +119,31 @@ def test_api_endpoints(client: TestClient) -> None:
     assert client.get("/healthz").json()["status"] == "ok"
 
 
+def test_percentages_use_half_up_at_every_output(
+    settings: Settings, db: Database, make_snapshot: Callable[..., ProductSnapshot]
+) -> None:
+    obs = db.record_snapshot(make_snapshot(price="800.00"), bucket=T0)
+    later = T0 + timedelta(minutes=5)
+    snapshot = make_snapshot(price="719.00", scraped_at=later)
+    process_result(
+        db,
+        ScrapeResult(source="demo", snapshots=[snapshot]),
+        run_id=db.start_run("demo", later),
+        settings=settings,
+        alert_service=AlertService(10),
+    )
+    client = TestClient(create_app(settings, db))
+    assert db.price_history(obs.product_id)[-1]["change_pct"] == -10.13
+    assert "-10.13%" in client.get("/changes").text
+    for kind in ("products", "history"):
+        rows = list(csv.DictReader(io.StringIO(client.get(f"/export.csv?kind={kind}").text)))
+        assert rows[-1]["change_pct"] == "-10.13"
+    for path in ("/api/products", "/api/changes", "/api/alerts"):
+        assert client.get(path).json()[0]["change_pct"] == -10.13
+    history = client.get(f"/api/products/{obs.product_id}/history").json()
+    assert history["history"][-1]["change_pct"] == -10.13
+
+
 def test_csv_export_endpoint(client: TestClient) -> None:
     response = client.get("/export.csv")
     assert response.status_code == 200
@@ -136,3 +161,36 @@ def test_empty_database_renders(settings: Settings, tmp_path) -> None:
     client = TestClient(empty)
     for path in ("/", "/products", "/changes", "/alerts", "/export.csv"):
         assert client.get(path).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "query", ["offset=-1", "offset=9223372036854775808", "limit=0", "limit=1001"]
+)
+def test_api_products_rejects_out_of_range_pagination(client: TestClient, query: str) -> None:
+    assert client.get(f"/api/products?{query}").status_code == 422
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_product_detail_shows_no_direction_for_percentages_that_round_to_zero(
+    settings: Settings, db: Database, make_snapshot: Callable[..., ProductSnapshot], legacy: bool
+) -> None:
+    db.record_snapshot(make_snapshot(price="1000.00"), bucket=T0)
+    later = T0 + timedelta(minutes=5)
+    obs = db.record_snapshot(make_snapshot(price="999.99", scraped_at=later), bucket=later)
+    assert obs.change is not None
+    assert obs.change.change_pct != 0
+    if legacy:
+        with db.connect() as conn:
+            conn.execute(
+                "UPDATE price_history SET change_pct=? WHERE id=?",
+                (float(obs.change.change_pct), obs.history_id),
+            )
+    else:
+        assert db.price_history(obs.product_id)[-1]["change_pct"] == 0
+
+    client = TestClient(create_app(settings, db))
+    detail = client.get(f"/products/{obs.product_id}").text
+    assert "▼" not in detail
+    assert "▲" not in detail
+    assert "-0.00%" not in detail
+    assert client.get(f"/api/products/{obs.product_id}").json()["change_pct"] == 0

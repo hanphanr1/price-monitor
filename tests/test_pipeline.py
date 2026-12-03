@@ -143,3 +143,74 @@ async def test_failing_source_is_recorded_and_others_still_run(
     runs = {r["source"]: r for r in db.list_runs()}
     assert runs["books"]["status"] == "failed"
     assert db.count("products") == 1
+
+
+async def test_backfill_reconciles_successor_alert(settings: Settings, db: Database) -> None:
+    notifier = MagicMock()
+    alerts = AlertService(settings.alert_drop_threshold_pct, [notifier])
+    later = T0 + timedelta(minutes=15)
+
+    async def scrape(price: str, at=T0) -> int:
+        summaries = await run_cycle(
+            settings,
+            db=db,
+            scrapers=[FakeScraper(settings, [record("A", price, at=at)])],
+            alert_service=alerts,
+        )
+        return summaries[0].run_id
+
+    await scrape("100.00")
+    later_run = await scrape("80.00", later)
+    original = db.list_alerts()[0]
+
+    await scrape("125.00")
+    refreshed = db.list_alerts()[0]
+    assert refreshed["id"] == original["id"]
+    assert refreshed["notified"] == 1
+    assert refreshed["old_price"] == "125.00"
+    assert refreshed["change_pct"] == -36.0
+
+    await scrape("88.00")
+    assert db.list_alerts() == []
+
+    await scrape("100.00")
+    await scrape("100.00")
+    (backfilled,) = db.list_alerts()
+    assert backfilled["old_price"] == "100.00"
+    assert backfilled["new_price"] == "80.00"
+    assert backfilled["bucket_start"] == later.isoformat()
+    assert backfilled["notified"] == 1
+    with db.connect() as conn:
+        assert conn.execute("SELECT run_id FROM alerts").fetchone()[0] == later_run
+    notifier.send.assert_called_once()
+
+
+@pytest.mark.parametrize("backfill", [False, True])
+async def test_alert_does_not_resend_after_recreation(
+    settings: Settings, db: Database, backfill: bool
+) -> None:
+    notifier = MagicMock()
+    alerts = AlertService(18, [notifier])
+    later = T0 + timedelta(minutes=15)
+
+    async def scrape(price: str, at=T0) -> None:
+        await run_cycle(
+            settings,
+            db=db,
+            scrapers=[FakeScraper(settings, [record("A", price, at=at)])],
+            alert_service=alerts,
+        )
+
+    await scrape("100.00")
+    await scrape("80.00", later)
+    if backfill:
+        await scrape("85.00", T0 + timedelta(minutes=5))
+    else:
+        await scrape("100.00", later)
+    assert db.list_alerts() == []
+
+    await scrape("69.00", later)
+
+    (alert,) = db.list_alerts()
+    assert alert["notified"] == 1
+    notifier.send.assert_called_once()

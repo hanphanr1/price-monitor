@@ -10,6 +10,7 @@ import socket
 import threading
 import time
 from collections.abc import Iterator
+from contextlib import contextmanager
 from decimal import Decimal
 
 import httpx
@@ -28,30 +29,62 @@ pytestmark = pytest.mark.integration
 AT = 1_700_000_000.0  # fixed timestamp -> deterministic prices
 
 
-def _free_port() -> int:
+@contextmanager
+def _running_shop(startup_timeout: float = 10) -> Iterator[str]:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
+        host, port = sock.getsockname()
+        config = uvicorn.Config(
+            create_app(api_delay_ms=300, bucket_seconds=180),
+            host=host,
+            port=port,
+            log_level="warning",
+        )
+        server = uvicorn.Server(config)
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        thread.start()
+        try:
+            deadline = time.monotonic() + startup_timeout
+            while not server.started and thread.is_alive() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            if not server.started:
+                raise RuntimeError("demo shop did not start")
+            yield f"http://{host}:{port}"
+        finally:
+            server.should_exit = True
+            thread.join(timeout=5)
 
 
 @pytest.fixture(scope="module")
 def shop_url() -> Iterator[str]:
-    port = _free_port()
-    config = uvicorn.Config(
-        create_app(api_delay_ms=300, bucket_seconds=180),
-        host="127.0.0.1",
-        port=port,
-        log_level="warning",
-    )
-    server = uvicorn.Server(config)
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    deadline = time.time() + 10
-    while not server.started and time.time() < deadline:
-        time.sleep(0.05)
-    yield f"http://127.0.0.1:{port}"
-    server.should_exit = True
-    thread.join(timeout=5)
+    with _running_shop() as url:
+        yield url
+
+
+def test_shop_fixture_fails_when_prebound_server_does_not_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    handed_off: list[socket.socket] = []
+    bound_address: list[tuple[str, int]] = []
+
+    def failed_run(server: uvicorn.Server, sockets: list[socket.socket] | None = None) -> None:
+        if sockets:
+            handed_off.extend(sockets)
+            bound_address.append(sockets[0].getsockname())
+
+    monkeypatch.setattr(uvicorn.Server, "run", failed_run)
+
+    with (
+        pytest.raises(RuntimeError, match="demo shop did not start"),
+        _running_shop(startup_timeout=0),
+    ):
+        pytest.fail("fixture yielded a URL before startup")
+
+    (sock,) = handed_off
+    [(host, port)] = bound_address
+    assert host == "127.0.0.1"
+    assert port > 0
+    assert sock.fileno() == -1
 
 
 @pytest.fixture(scope="module")
