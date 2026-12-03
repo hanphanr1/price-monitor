@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gadget Outlet - demo shop</title>
+  <link rel="stylesheet" href="/static/shop.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">Gadget<span>Outlet</span></a>
+    <span class="tag">Demo shop &middot; prices change every few minutes</span>
+  </header>
+  <main class="wrap">
+    <nav class="filters" id="category-filter" aria-label="Categories">
+      <button class="chip active" data-category="">All</button>
+    </nav>
+    <!-- Intentionally empty: products are rendered by /static/shop.js after an API call. -->
+    <section id="product-grid" class="grid" data-loading="true" aria-live="polite"></section>
+    <div id="loading" class="loading"><span class="spinner"></span> Loading products&hellip;</div>
+    <div class="more"><button id="load-more" class="btn" hidden>Load more</button></div>
+  </main>
+  <footer class="foot">Synthetic catalogue for scraping demos. Not a real store.</footer>
+  <script src="/static/shop.js"></script>
+</body>
+</html>
