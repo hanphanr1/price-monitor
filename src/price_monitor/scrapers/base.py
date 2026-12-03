@@ -11,13 +11,15 @@ from urllib.parse import urljoin, urlsplit
 from pydantic import ValidationError
 
 from price_monitor.config import Settings
-from price_monitor.models import ProductSnapshot, ScrapeResult
+from price_monitor.models import ProductSnapshot, ScrapeResult, has_invalid_url_characters
 
 logger = logging.getLogger(__name__)
 
 
 def resolve_listing_url(base: str, reference: str) -> str:
     """Resolve a listing URL, leaving malformed references for snapshot validation."""
+    if has_invalid_url_characters(reference):
+        return reference
     try:
         parts = urlsplit(reference)
         # urljoin can otherwise fill in the host of an incomplete absolute reference.

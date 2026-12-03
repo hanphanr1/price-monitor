@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Annotated
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
+
+logger = logging.getLogger(__name__)
 
 _TWO_PLACES = Decimal("0.01")
 _NUMBER_RE = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
@@ -59,6 +62,21 @@ def ensure_utc(value: datetime) -> datetime:
     return value.astimezone(UTC)
 
 
+def has_invalid_url_characters(value: str) -> bool:
+    return any(char.isspace() or ord(char) < 32 or char == "\x7f" for char in value)
+
+
+def _validate_http_url(value: str) -> str:
+    if has_invalid_url_characters(value):
+        raise ValueError("URL contains whitespace or control characters")
+    parts = urlsplit(value)
+    # Accessing .port validates it: urlsplit itself accepts invalid port strings.
+    _ = parts.port
+    if parts.scheme not in {"http", "https"} or not parts.hostname:
+        raise ValueError("expected an absolute HTTP(S) URL")
+    return value
+
+
 class ProductSnapshot(BaseModel):
     """One normalized observation of a product's price at a point in time."""
 
@@ -76,19 +94,27 @@ class ProductSnapshot(BaseModel):
     category: str | None = None
     rating: Annotated[int | None, Field(ge=0, le=5)] = None
 
-    @field_validator("url", "image_url")
+    @field_validator("url")
     @classmethod
-    def _validate_url(cls, value: str | None) -> str | None:
+    def _validate_url(cls, value: str) -> str:
+        return _validate_http_url(value)
+
+    @field_validator("image_url", mode="before")
+    @classmethod
+    def _validate_image_url(cls, value: object, info: ValidationInfo) -> str | None:
         if value is None:
             return None
-        parts = urlsplit(value)
-        # Accessing .port validates it: urlsplit itself accepts invalid port strings.
-        _ = parts.port
-        if parts.scheme not in {"http", "https"} or not parts.hostname:
-            raise ValueError("expected an absolute HTTP(S) URL")
-        if any(char.isspace() or ord(char) < 32 for char in value):
-            raise ValueError("URL contains whitespace or control characters")
-        return value
+        if isinstance(value, str):
+            try:
+                return _validate_http_url(value)
+            except ValueError:
+                pass
+        logger.warning(
+            "ignoring invalid image_url for %r/%r",
+            info.data.get("source"),
+            info.data.get("external_id"),
+        )
+        return None
 
     @field_validator("price", mode="before")
     @classmethod

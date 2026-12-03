@@ -107,10 +107,9 @@ def test_build_scrapers_selects_sources(settings: Settings) -> None:
         ("bad/index.html", "good.jpg", "£1,99"),
         ("bad/index.html", "good.jpg", "£" + "9" * 40),
         ("https://[invalid/index.html", "good.jpg", "£10.00"),
-        ("bad/index.html", "https://[invalid/image.jpg", "£10.00"),
         ("https://host:bad/index.html", "good.jpg", "£10.00"),
         ("https://?bad", "good.jpg", "£10.00"),
-        ("bad/index.html", "//", "£10.00"),
+        ("bad/\x7f/index.html", "good.jpg", "£10.00"),
     ],
 )
 @respx.mock
@@ -134,3 +133,22 @@ async def test_malformed_listing_is_counted_without_losing_page(
 
     assert result.invalid == 1
     assert [snapshot.external_id for snapshot in result.snapshots] == ["good"]
+
+
+@pytest.mark.parametrize("image", ["https://[invalid/image.jpg", "//", "image\x7f.jpg"])
+def test_invalid_image_is_logged_without_discarding_listing(
+    settings: Settings, image: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    html = f"""
+        <article class="product_pod">
+          <h3><a href="good/index.html">Good Book</a></h3>
+          <img src="{image}"><p class="price_color">£12.34</p>
+        </article>
+    """
+    result = BooksScraper(settings).validate(parse_listing(html, PAGE1))
+
+    assert result.invalid == 0
+    (snapshot,) = result.snapshots
+    assert snapshot.image_url is None
+    assert snapshot.url.endswith("/good/index.html")
+    assert "invalid image_url" in caplog.text
