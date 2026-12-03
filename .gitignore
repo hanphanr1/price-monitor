@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
+venv/
 build/
 dist/
 
@@ -19,7 +20,7 @@ data/
 *.db-journal
 *.db-wal
 *.db-shm
-*.sqlite3
+*.sqlite*
 .env
 .env.*
 !.env.example
@@ -28,6 +29,9 @@ secrets/
 service-account*.json
 exports/
 *.log
+
+# Node (tooling)
+node_modules/
 
 # Editors / OS
 .idea/
