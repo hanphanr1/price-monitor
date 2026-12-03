@@ -32,5 +32,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Packaging, tooling, and tests**:
   - `pyproject.toml` + `uv.lock`, `Makefile`, multi-service `docker-compose.yml` (loopback-only port bindings, pinned `DATABASE_PATH`, `DEMO_SHOP_PUBLIC_URL`), and `Dockerfile` (with `libatomic1` and Chromium headless shell).
   - Demo history seeding (`scripts/seed_demo_history.py`) and screenshot capture (`scripts/screenshots.py`).
-  - 202 offline `pytest` tests (198 unit tests with fixtures, `respx` mocks, and FastAPI `TestClient`, plus 4 local Playwright integration tests), and `ruff` and `mypy` checks.
-  - GitHub Actions CI workflow (`.github/workflows/ci.yml`) for pushes and pull requests to `main`: one job runs `ruff`, `mypy`, and the unit tests; another installs Chromium and runs the Playwright integration tests.
+  - Offline `pytest` tests (unit tests with fixtures, `respx` mocks, and FastAPI `TestClient`, plus local Playwright integration tests), and `ruff` and `mypy` checks.
+  - GitHub Actions CI workflow (`.github/workflows/ci.yml`) for pushes and pull requests to `main`: lint and unit tests on Python 3.11 and 3.12, and Playwright integration tests (with Chromium) on Python 3.12.

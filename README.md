@@ -44,7 +44,7 @@ an **APScheduler** job runner complete the stack.
   (old → new, coloured %), alerts, run history, `/healthz`, and OpenAPI docs at `/api/docs`.
 - **Local-only by default** — every server binds to `127.0.0.1`, and Docker publishes ports on
   `127.0.0.1` only. Secrets live in env vars or a gitignored `.env`.
-- **Offline test suite** — 202 offline pytest tests (198 unit + 4 local Playwright integration),
+- **Offline test suite** — offline pytest tests (unit tests plus local Playwright integration),
   plus `ruff` and `mypy`, run by GitHub Actions on every push and pull request to `main`.
 
 ## Robustness
@@ -291,7 +291,7 @@ price-monitor/
 │   ├── _servers.py            # start temporary loopback servers for the scripts
 │   ├── seed_demo_history.py   # backfill history with real time-travelled scrape cycles
 │   └── screenshots.py         # README screenshots with headless Playwright
-├── tests/                     # 202 offline pytest tests + saved HTML fixtures
+├── tests/                     # offline pytest tests + saved HTML fixtures
 ├── docs/screenshots/
 ├── Dockerfile · docker-compose.yml · Makefile · pyproject.toml · uv.lock
 ├── CHANGELOG.md · CONTRIBUTING.md · .env.example
@@ -300,7 +300,7 @@ price-monitor/
 ## Testing
 
 ```bash
-make test        # full suite: 202 tests, ~12 s, offline
+make test        # full suite (unit + Playwright), offline
 make test-fast   # 198 unit tests only (skip Playwright integration)
 make lint        # ruff check + ruff format --check + mypy
 ```
