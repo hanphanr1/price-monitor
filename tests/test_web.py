@@ -160,3 +160,10 @@ def test_empty_database_renders(settings: Settings, tmp_path) -> None:
     client = TestClient(empty)
     for path in ("/", "/products", "/changes", "/alerts", "/export.csv"):
         assert client.get(path).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "query", ["offset=-1", "offset=9223372036854775808", "limit=0", "limit=1001"]
+)
+def test_api_products_rejects_out_of_range_pagination(client: TestClient, query: str) -> None:
+    assert client.get(f"/api/products?{query}").status_code == 422
