@@ -3,7 +3,6 @@
 [![CI](https://github.com/hanphanr1/price-monitor/actions/workflows/ci.yml/badge.svg)](https://github.com/hanphanr1/price-monitor/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-202%20passed-brightgreen?logo=pytest&logoColor=white)](tests)
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-D7FF64?logo=ruff&logoColor=black)](https://docs.astral.sh/ruff/)
 [![Playwright](https://img.shields.io/badge/Playwright-Chromium-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/python/)
 
@@ -295,7 +294,7 @@ price-monitor/
 ├── tests/                     # 202 offline pytest tests + saved HTML fixtures
 ├── docs/screenshots/
 ├── Dockerfile · docker-compose.yml · Makefile · pyproject.toml · uv.lock
-├── CHANGELOG.md · .env.example
+├── CHANGELOG.md · CONTRIBUTING.md · .env.example
 ```
 
 ## Testing
@@ -306,9 +305,10 @@ make test-fast   # 198 unit tests only (skip Playwright integration)
 make lint        # ruff check + ruff format --check + mypy
 ```
 
-[GitHub Actions](.github/workflows/ci.yml) runs two jobs on pushes and pull requests to `main`:
-`ruff`, `mypy`, and the unit tests in one, and the Playwright integration tests (with Chromium
-installed) in the other.
+[GitHub Actions](.github/workflows/ci.yml) runs on pushes and pull requests to `main`: lint
+and unit tests on Python 3.11 and 3.12, and the Playwright integration tests (with Chromium
+installed) on Python 3.12. The [CI badge](https://github.com/hanphanr1/price-monitor/actions/workflows/ci.yml)
+above reflects that workflow.
 
 The suite runs offline:
 
