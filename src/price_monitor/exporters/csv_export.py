@@ -38,6 +38,28 @@ HISTORY_COLUMNS = [
 ]
 
 
+_NUMERIC_COLUMNS = {
+    "current_price",
+    "previous_price",
+    "price",
+    "change_abs",
+    "change_pct",
+    "observations",
+}
+
+
+def _csv_row(columns: list[str], row: list[Any]) -> list[Any]:
+    """Keep spreadsheet formulas in text columns inert, including in legacy rows."""
+    return [
+        "'" + value
+        if column not in _NUMERIC_COLUMNS
+        and isinstance(value, str)
+        and value.startswith(("=", "+", "-", "@", "\t", "\r"))
+        else value
+        for column, value in zip(columns, row, strict=True)
+    ]
+
+
 def product_rows(db: Database) -> list[list[Any]]:
     rows = []
     for p in db.list_products(limit=100_000):
@@ -66,7 +88,7 @@ def export_products_csv(db: Database, out: TextIO) -> int:
     writer = csv.writer(out)
     writer.writerow(PRODUCT_COLUMNS)
     rows = product_rows(db)
-    writer.writerows(rows)
+    writer.writerows(_csv_row(PRODUCT_COLUMNS, row) for row in rows)
     return len(rows)
 
 
@@ -77,20 +99,19 @@ def export_history_csv(db: Database, out: TextIO) -> int:
     count = 0
     for p in db.list_products(limit=100_000):
         for h in db.price_history(p["id"]):
-            writer.writerow(
-                [
-                    p["source"],
-                    p["external_id"],
-                    p["title"],
-                    h["bucket_start"],
-                    h["scraped_at"],
-                    p["currency"],
-                    h["price"],
-                    h["prev_price"] or "",
-                    h["change_abs"] or "",
-                    "" if h["change_pct"] is None else f"{round_change_pct(h['change_pct']):.2f}",
-                    "yes" if h["in_stock"] else "no",
-                ]
-            )
+            row = [
+                p["source"],
+                p["external_id"],
+                p["title"],
+                h["bucket_start"],
+                h["scraped_at"],
+                p["currency"],
+                h["price"],
+                h["prev_price"] or "",
+                h["change_abs"] or "",
+                "" if h["change_pct"] is None else f"{round_change_pct(h['change_pct']):.2f}",
+                "yes" if h["in_stock"] else "no",
+            ]
+            writer.writerow(_csv_row(HISTORY_COLUMNS, row))
             count += 1
     return count
