@@ -1,11 +1,12 @@
 """End-to-end: real headless Chromium against the real demo shop on a random local port.
 
-Runs by default when Chromium is available (skips otherwise).
+Runs by default when Chromium is available. Missing Chromium fails CI and skips locally.
 Deselect with ``-m "not integration"`` (``make test-fast``).
 """
 
 from __future__ import annotations
 
+import os
 import socket
 import threading
 import time
@@ -95,6 +96,8 @@ def chromium_available() -> None:
         with sync_playwright() as pw:
             pw.chromium.launch().close()
     except Exception as exc:
+        if os.environ.get("CI") == "true":
+            raise
         pytest.skip(f"Chromium not available: {exc}")
 
 
