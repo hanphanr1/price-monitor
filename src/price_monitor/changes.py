@@ -12,7 +12,8 @@ def compute_change(old_price: Decimal | None, new_price: Decimal) -> PriceChange
     """Return the absolute and percentage change from ``old_price`` to ``new_price``.
 
     ``None`` when there is no previous price (first observation) or it is not positive.
-    An unchanged price yields a ``PriceChange`` with zero deltas. Keep precision for alert decisions.
+    An unchanged price yields a ``PriceChange`` with zero deltas.
+    Keep precision for alert decisions.
     """
     if old_price is None or old_price <= 0:
         return None
