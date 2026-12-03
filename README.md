@@ -301,7 +301,7 @@ price-monitor/
 
 ```bash
 make test        # full suite (unit + Playwright), offline
-make test-fast   # 198 unit tests only (skip Playwright integration)
+make test-fast   # unit tests only (skip Playwright integration)
 make lint        # ruff check + ruff format --check + mypy
 ```
 
@@ -325,7 +325,7 @@ The suite runs offline:
   disabled path (not imported), and a mocked `gspread` client.
 - **Web** — every page and API route via FastAPI's `TestClient`, input-bound `422` checks, and
   HTMX partial responses.
-- **Integration** (`@pytest.mark.integration`) — 4 tests running headless Chromium against the
+- **Integration** (`@pytest.mark.integration`) — tests running headless Chromium against the
   local demo shop on a prebound loopback port; skipped automatically if Chromium is unavailable
   locally (the CI integration job installs Chromium, so they always run there).
 
