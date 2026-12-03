@@ -40,6 +40,7 @@ USER app
 
 ENV DATABASE_PATH=/data/price_monitor.db
 
-# Default: dashboard. NOTE: inside the container the servers must listen on 0.0.0.0 to be
-# reachable through Docker's port mapping; docker-compose publishes them on 127.0.0.1 only.
+# Default: dashboard. `serve` binds to 127.0.0.1 unless --host is passed.
+# docker-compose.yml overrides the command with --host 0.0.0.0 so the published
+# port can be reached, and publishes that port on 127.0.0.1 on the host only.
 CMD ["python", "-m", "price_monitor", "serve"]

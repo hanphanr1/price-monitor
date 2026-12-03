@@ -11,8 +11,9 @@ name: price-monitor
 x-env: &env
   DATABASE_PATH: /data/price_monitor.db
 
+# Only demo-shop has `build:`. The other services reuse the same image tag
+# so `docker compose up --build` does not build and retag the image three times.
 x-app: &app
-  build: .
   image: price-monitor:latest
   restart: unless-stopped
   env_file:
@@ -26,6 +27,7 @@ x-app: &app
 services:
   demo-shop:
     <<: *app
+    build: .
     command: ["python", "-m", "price_monitor", "demo-shop", "--host", "0.0.0.0", "--port", "8100"]
     ports:
       - "127.0.0.1:8100:8100"
@@ -37,6 +39,9 @@ services:
 
   dashboard:
     <<: *app
+    depends_on:
+      demo-shop:
+        condition: service_started
     command: ["python", "-m", "price_monitor", "serve", "--host", "0.0.0.0", "--port", "8000"]
     ports:
       - "127.0.0.1:8000:8000"
