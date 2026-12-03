@@ -4,9 +4,10 @@ import re
 from decimal import Decimal
 
 import pytest
+from fastapi.testclient import TestClient
+
 from demo_shop import catalog
 from demo_shop.app import create_app
-from fastapi.testclient import TestClient
 
 
 @pytest.fixture

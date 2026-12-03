@@ -15,9 +15,9 @@ from decimal import Decimal
 import httpx
 import pytest
 import uvicorn
+
 from demo_shop import catalog
 from demo_shop.app import create_app
-
 from price_monitor.config import Settings
 from price_monitor.pipeline import run_cycle
 from price_monitor.scrapers import DemoShopScraper

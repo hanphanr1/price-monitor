@@ -92,6 +92,7 @@ def demo_shop(
 ) -> None:
     """Start the self-hosted JavaScript demo shop (the dynamic scraping target)."""
     import uvicorn
+
     from demo_shop.app import create_app
 
     settings = _settings()
